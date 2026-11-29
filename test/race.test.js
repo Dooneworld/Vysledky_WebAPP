@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRace, loadRace, swimBlocks, groupResults, swimHeats, laneSeeding, laserRunStartList } from '../src/race.js';
+import { createRace, loadRace, swimBlocks, blockHeats, groupResults, swimHeats, laneSeeding, laserRunStartList } from '../src/race.js';
 
 test('dráhy: nejrychlejší uprostřed', () => {
   assert.deepEqual(laneSeeding(6), [3, 4, 2, 5, 1, 6]);
@@ -43,13 +43,21 @@ test('soubor závodu: načtení doplní chybějící části', () => {
   assert.throws(() => loadRace({ foo: 1 }), /není soubor závodu/);
 });
 
-test('bloky rozplaveb: výchozí po skupinách, sloučení podle čísla bloku', () => {
+test('bloky rozplaveb po kategoriích, ženy a muži nikdy v jedné rozplavbě', () => {
   const race = createRace();
-  const g = (id) => race.config.groups.find((x) => x.id === id);
-  const groups = [g('J-F'), g('U19-F'), g('U17-F')];
-  assert.deepEqual(swimBlocks(race, groups).map((b) => b.groups.map((x) => x.id)), [['J-F'], ['U19-F'], ['U17-F']]);
-  race.swimPlan.blockOf = { 'J-F': 3, 'U19-F': 3 };
+  const mk = (id, category, sex, t) => ({ id, category, sex, swimEntryTime: t });
+  race.athletes = [
+    mk('o1', 'O', 'F', 6000), mk('j1', 'J', 'F', 6100),
+    mk('u1', 'U19', 'F', 6200), mk('u2', 'U19', 'F', 6300),
+    mk('m1', 'U19', 'M', 5800), mk('m2', 'U19', 'M', 5900),
+  ];
+  // Výchozí: open a juniorky spolu (stejná výsledková skupina), U19 ženy a muži zvlášť.
+  assert.deepEqual(swimBlocks(race).map((b) => b.units.map((u) => u.id)), [['J|F', 'O|F'], ['U19|F'], ['U19|M']]);
+  // Open ženy plavou s U19 ženami i muži U19 ve stejném bloku.
+  race.swimPlan.blockOf = { 'O|F': 3, 'U19|F': 3, 'U19|M': 3 };
   race.swimPlan.start = { 3: '10:30' };
-  const blocks = swimBlocks(race, groups);
-  assert.deepEqual(blocks.map((b) => [b.no, b.groups.map((x) => x.id), b.start]), [[3, ['J-F', 'U19-F'], '10:30'], [5, ['U17-F'], '']]);
+  const blocks = swimBlocks(race);
+  assert.deepEqual(blocks.map((b) => [b.no, b.units.map((u) => u.id), b.start]), [[1, ['J|F'], ''], [3, ['O|F', 'U19|F', 'U19|M'], '10:30']]);
+  const heats = blockHeats(race, blocks[1]);
+  assert.deepEqual(heats.map((h) => [h.sex, h.lanes.map((l) => l.athlete.id).sort()]), [['F', ['o1', 'u1', 'u2']], ['M', ['m1', 'm2']]]);
 });
