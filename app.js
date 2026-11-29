@@ -2,7 +2,7 @@
 // do prohlížeče (localStorage) a na požádání do souboru závodu (JSON).
 
 import {
-  createRace, loadRace, groupOf, swimBlocks, categoryOf, groupResults, groupDisciplines,
+  createRace, loadRace, groupOf, swimBlocks, swimUnits, blockHeats, categoryOf, groupResults, groupDisciplines,
   laserRunStartList, swimHeats, resultOf, newAthleteId,
 } from './src/race.js';
 import { importPortalEntries, importCardSys } from './src/importers.js';
@@ -255,39 +255,36 @@ $('#file-portal').onchange = async (e) => {
 // ---------- startovka plavání ----------
 
 function renderSwim() {
-  const groups = groupsWithAthletes();
-  if (!groups.length) {
+  const units = swimUnits(race);
+  if (!units.length) {
     $('#swim-plan').innerHTML = '';
     $('#swim-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>';
     return;
   }
-  const blocks = swimBlocks(race, groups);
-  const maxNo = Math.max(groups.length, ...blocks.map((b) => b.no));
-  // Nastavení: která skupina plave v kterém bloku a kdy blok začíná.
-  $('#swim-plan').innerHTML = `<table class="grid plan"><thead><tr><th>Skupina</th><th class="num">Počet</th><th>Plave v bloku</th></tr></thead><tbody>${
-    groups.map((g) => {
-      const no = blocks.find((b) => b.groups.includes(g)).no;
-      const count = race.athletes.filter((a) => groupOf(race, a)?.id === g.id).length;
-      return `<tr><td>${esc(g.title)}</td><td class="num">${count}</td><td><select data-block-of="${esc(g.id)}">${
+  const blocks = swimBlocks(race, units);
+  const maxNo = Math.max(units.length, ...blocks.map((b) => b.no));
+  // Nastavení: která kategorie plave v kterém bloku.
+  $('#swim-plan').innerHTML = `<table class="grid plan"><thead><tr><th>Kategorie</th><th class="num">Počet</th><th>Plave v bloku</th></tr></thead><tbody>${
+    units.map((u) => {
+      const no = blocks.find((b) => b.units.includes(u)).no;
+      const count = race.athletes.filter((a) => a.category === u.category && a.sex === u.sex).length;
+      return `<tr><td>${esc(u.title)}</td><td class="num">${count}</td><td><select data-block-of="${esc(u.id)}">${
         Array.from({ length: maxNo }, (_, i) => `<option value="${i + 1}"${i + 1 === no ? ' selected' : ''}>${i + 1}. blok</option>`).join('')
       }</select></td></tr>`;
     }).join('')
   }</tbody></table>
-  <p class="muted">Skupiny se stejným číslem bloku plavou společně (MIX) a rozplavby se tvoří ze všech dohromady.</p>`;
+  <p class="muted">Kategorie se stejným číslem bloku plavou společně. Ženy a muži jsou vždy v samostatných rozplavbách.</p>`;
 
   let heatNo = 0;
   $('#swim-list').innerHTML = blocks.map((b) => {
-    const ids = new Set(b.groups.map((g) => g.id));
-    const athletes = race.athletes.filter((a) => ids.has(groupOf(race, a)?.id) && !race.results[a.id]?.excluded);
-    const heats = swimHeats(athletes, race.config.swimLanes);
-    const mixed = b.groups.length > 1;
-    const heatHtml = heats.map((heat) => {
+    const mixed = b.units.length > 1;
+    const heatHtml = blockHeats(race, b).map(({ sex, lanes }) => {
       heatNo += 1;
-      return `<div><h3>${heatNo}. rozplavba</h3><table class="grid"><thead><tr><th class="num">Dráha</th><th>Příjmení a jméno</th><th>Roč.</th>${mixed ? '<th>Kat.</th>' : ''}<th>Oddíl</th><th class="num">Přihl. čas</th><th class="num">Čas</th></tr></thead><tbody>${
-        heat.map(({ athlete: a, lane }) => `<tr><td class="num">${lane}</td><td>${esc(athleteName(a))}</td><td>${esc(birthYear(a))}</td>${mixed ? `<td>${esc(a.category)} ${a.sex === 'F' ? 'ž' : 'm'}</td>` : ''}<td>${esc(a.clubShort)}</td><td class="num">${esc(formatTime(a.swimEntryTime, { alwaysMinutes: true }))}</td><td></td></tr>`).join('')
+      return `<div><h3>${heatNo}. rozplavba – ${sex === 'F' ? 'ženy' : 'muži'}</h3><table class="grid"><thead><tr><th class="num">Dráha</th><th>Příjmení a jméno</th><th>Roč.</th>${mixed ? '<th>Kat.</th>' : ''}<th>Oddíl</th><th class="num">Přihl. čas</th><th class="num">Čas</th></tr></thead><tbody>${
+        lanes.map(({ athlete: a, lane }) => `<tr><td class="num">${lane}</td><td>${esc(athleteName(a))}</td><td>${esc(birthYear(a))}</td>${mixed ? `<td>${esc(a.category)}</td>` : ''}<td>${esc(a.clubShort)}</td><td class="num">${esc(formatTime(a.swimEntryTime, { alwaysMinutes: true }))}</td><td></td></tr>`).join('')
       }</tbody></table></div>`;
     }).join('');
-    const title = b.groups.map((g) => g.title).join(' + ');
+    const title = b.units.map((u) => u.title).join(' + ');
     return `<div class="print-block">${printHeader(`Startovní listina plavání – ${title}`)}
       <div class="block-start">Start: <input class="time no-print" data-block-start="${b.no}" value="${esc(b.start)}" placeholder="hh:mm"><span class="print-only">${esc(b.start || '______')}</span></div>
       <div class="heats">${heatHtml}</div>${printFooter()}</div>`;

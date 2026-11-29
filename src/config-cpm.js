@@ -24,7 +24,7 @@ export const DISCIPLINES = {
 
 // Kategorie výsledkové listiny. code = zkratka na výsledcích (PRAC, sloupce P:Q).
 export const CATEGORIES = [
-  { code: 'J', portal: 'JUNIOR', label: 'Junioři', disciplines: ['fencing', 'ocr', 'swim', 'laserRun'], laserRun: 'laserRunU19', lrDistance: '5×600 m' },
+  { code: 'J', portal: 'JUNIOR', label: 'Junior', disciplines: ['fencing', 'ocr', 'swim', 'laserRun'], laserRun: 'laserRunU19', lrDistance: '5×600 m' },
   { code: 'O', portal: 'OPEN', label: 'Open', disciplines: ['fencing', 'ocr', 'swim', 'laserRun'], laserRun: 'laserRunU19', lrDistance: '5×600 m' },
   { code: 'U19', portal: 'U19', label: 'U19', disciplines: ['fencing', 'ocr', 'swim', 'laserRun'], laserRun: 'laserRunU19', lrDistance: '5×600 m' },
   { code: 'U17', portal: 'U17', label: 'U17', disciplines: ['fencing', 'ocr', 'swim', 'laserRun'], laserRun: 'laserRunU17', lrDistance: '4×600 m' },

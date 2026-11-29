@@ -45,18 +45,50 @@ export function loadRace(data) {
 }
 
 /**
- * Bloky rozplaveb: skupiny se stejným číslem bloku plavou dohromady (MIX).
- * Výchozí je každá skupina zvlášť, v pořadí výsledkových skupin.
- * Vrací [{ no, groups: [group], start }] seřazené podle čísla bloku.
+ * Jednotky pro rozplavby: kategorie + pohlaví (např. „Open – ženy“), jen ty,
+ * ve kterých někdo je. Pořadí podle výsledkových skupin a kategorií.
  */
-export function swimBlocks(race, groups) {
-  const map = new Map();
-  groups.forEach((g) => {
-    const no = Number(race.swimPlan?.blockOf?.[g.id]) || race.config.groups.findIndex((x) => x.id === g.id) + 1;
-    if (!map.has(no)) map.set(no, { no, groups: [], start: race.swimPlan?.start?.[no] ?? '' });
-    map.get(no).groups.push(g);
+export function swimUnits(race) {
+  const units = [];
+  race.config.groups.forEach((g, gi) => {
+    for (const code of g.categories) {
+      if (!race.athletes.some((a) => a.category === code && a.sex === g.sex)) continue;
+      const cat = categoryOf(race, code);
+      units.push({
+        id: `${code}|${g.sex}`, category: code, sex: g.sex, groupIndex: gi,
+        title: `${cat?.label ?? code} – ${g.sex === 'F' ? 'ženy' : 'muži'}`,
+      });
+    }
   });
+  return units;
+}
+
+/**
+ * Bloky rozplaveb: jednotky (kategorie + pohlaví) se stejným číslem bloku plavou
+ * ve stejném bloku. Výchozí blok je podle výsledkové skupiny, takže např. juniorky
+ * a open ženy jsou spolu. Vrací [{ no, units, start }] seřazené podle čísla bloku.
+ */
+export function swimBlocks(race, units = swimUnits(race)) {
+  const map = new Map();
+  for (const u of units) {
+    const no = Number(race.swimPlan?.blockOf?.[u.id]) || u.groupIndex + 1;
+    if (!map.has(no)) map.set(no, { no, units: [], start: race.swimPlan?.start?.[no] ?? '' });
+    map.get(no).units.push(u);
+  }
   return [...map.values()].sort((a, b) => a.no - b.no);
+}
+
+/**
+ * Rozplavby jednoho bloku. Ženy a muži nikdy neplavou v jedné rozplavbě:
+ * nejdřív se rozplavou ženy, pak muži (podle pořadí jednotek v bloku).
+ * Vrací [{ sex, lanes: [{ athlete, lane }] }].
+ */
+export function blockHeats(race, block) {
+  const keys = new Set(block.units.map((u) => u.id));
+  const athletes = race.athletes.filter((a) => keys.has(`${a.category}|${a.sex}`) && !race.results[a.id]?.excluded);
+  const sexes = [...new Set(block.units.map((u) => u.sex))];
+  return sexes.flatMap((sex) =>
+    swimHeats(athletes.filter((a) => a.sex === sex), race.config.swimLanes).map((lanes) => ({ sex, lanes })));
 }
 
 export function groupOf(race, athlete) {
