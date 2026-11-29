@@ -1,0 +1,14 @@
+{
+  "name": "cpm-vysledky",
+  "version": "1.0.0",
+  "description": "Výsledkový servis závodů v moderním pětiboji (ČPM)",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "UNLICENSED",
+  "type": "module",
+  "devDependencies": {
+    "xlsx": "^0.18.5"
+  },
+  "private": true
+}
