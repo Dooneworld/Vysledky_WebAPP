@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Výsledky ČPM</title>
+  <link rel="stylesheet" href="styles.css">
+  <!-- SheetJS pro čtení souborů Excel (přihlášky, CardSys) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <strong>Výsledky ČPM</strong>
+      <span id="race-title" class="muted"></span>
+    </div>
+    <div class="actions">
+      <button id="btn-new" type="button">Nový závod</button>
+      <label class="button">Otevřít soubor závodu<input id="file-open" type="file" accept=".json,.cpm.json" hidden></label>
+      <button id="btn-save" type="button" class="primary">Uložit soubor závodu</button>
+    </div>
+  </header>
+
+  <nav class="tabs no-print" id="tabs">
+    <button data-tab="zavod" class="active">Závod</button>
+    <button data-tab="zavodnici">Závodníci</button>
+    <button data-tab="plavani">Startovka plavání</button>
+    <button data-tab="vysledky">Zadávání výsledků</button>
+    <button data-tab="laserrun">Startovka laser-runu</button>
+    <button data-tab="listina">Výsledková listina</button>
+  </nav>
+
+  <div id="messages" class="no-print" aria-live="polite"></div>
+
+  <main>
+    <!-- Údaje o závodu -->
+    <section id="tab-zavod" class="tab active">
+      <h2>Údaje o závodu</h2>
+      <form id="info-form" class="info-grid">
+        <label>Název soutěže<input name="name" placeholder="6. kolo Českého poháru mládeže 2026"></label>
+        <label>Podnázev<input name="subtitle" placeholder="kategorie U15 – OPEN"></label>
+        <label>Datum<input name="date" placeholder="4. října 2026"></label>
+        <label>Pořadatel a místo<input name="organizer"></label>
+        <label>Ředitel soutěže<input name="director"></label>
+        <label>Hlavní rozhodčí<input name="referee"></label>
+        <label>Technický delegát<input name="delegate"></label>
+        <label>Počet drah v bazénu<input name="swimLanes" type="number" min="1" max="10"></label>
+      </form>
+      <p class="muted">Závod se průběžně ukládá v tomto prohlížeči. Pro zálohu nebo předání
+        na jiný počítač použijte <em>Uložit soubor závodu</em>.</p>
+    </section>
+
+    <!-- Závodníci -->
+    <section id="tab-zavodnici" class="tab">
+      <div class="section-head">
+        <h2>Závodníci <span id="athlete-count" class="muted"></span></h2>
+        <div class="actions no-print">
+          <label class="button">Import přihlášek z portálu (xls)<input id="file-portal" type="file" accept=".xls,.xlsx" hidden></label>
+          <button id="btn-add-athlete" type="button">Přidat závodníka</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table id="athletes" class="grid"></table></div>
+    </section>
+
+    <!-- Startovka plavání -->
+    <section id="tab-plavani" class="tab">
+      <div class="section-head no-print">
+        <h2>Startovka plavání</h2>
+        <div class="actions"><button type="button" data-print>Tisk</button></div>
+      </div>
+      <div id="swim-list"></div>
+    </section>
+
+    <!-- Zadávání výsledků -->
+    <section id="tab-vysledky" class="tab">
+      <div class="section-head">
+        <h2>Zadávání výsledků</h2>
+        <div class="actions">
+          <select id="entry-group" aria-label="Skupina"></select>
+          <label class="button">Import šermu z CardSysu<input id="file-cardsys" type="file" accept=".xls,.xlsx,.csv" hidden></label>
+        </div>
+      </div>
+      <p class="muted">Časy pište jako 1:04.99 nebo 64.99, laser-run jako 13:34.51. Místo času lze zadat DNS, DNF nebo DSQ.</p>
+      <div class="table-wrap"><table id="entry" class="grid entry"></table></div>
+    </section>
+
+    <!-- Startovka laser-runu -->
+    <section id="tab-laserrun" class="tab">
+      <div class="section-head no-print">
+        <h2>Startovka laser-runu (handicap)</h2>
+        <div class="actions"><button type="button" data-print>Tisk</button></div>
+      </div>
+      <div id="lr-list"></div>
+    </section>
+
+    <!-- Výsledková listina -->
+    <section id="tab-listina" class="tab">
+      <div class="section-head no-print">
+        <h2>Výsledková listina</h2>
+        <div class="actions"><button type="button" data-print>Tisk</button></div>
+      </div>
+      <div id="results-list"></div>
+    </section>
+  </main>
+</body>
+</html>
