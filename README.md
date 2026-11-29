@@ -29,6 +29,12 @@ python3 -m http.server 8000
 a otevřít http://localhost:8000. (Přímé otevření `index.html` dvojklikem zatím nefunguje,
 prohlížeče z disku nenačtou JavaScriptové moduly.)
 
+## Nová verze a mezipaměť
+
+GitHub Pages nechává prohlížeče držet soubory až 10 minut. Při každé změně proto
+zvyšte číslo `v=` v `index.html` (u `styles.css`, `app.js` a v importmapě),
+aby uživatelé hned dostali novou verzi.
+
 ## Jádro
 
 - `src/scoring.js` – body za OCR, plavání a laser-run, šerm, penalizace, součty,

@@ -4,10 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Výsledky ČPM</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=3">
   <!-- SheetJS pro čtení souborů Excel (přihlášky, CardSys) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script type="module" src="app.js"></script>
+  <!-- Verze souborů: při každé změně aplikace zvyšte číslo v=, aby prohlížeče
+       nenačítaly starou verzi z mezipaměti (GitHub Pages ji drží až 10 minut). -->
+  <script type="importmap">
+  {
+    "imports": {
+      "./src/race.js": "./src/race.js?v=3",
+      "./src/scoring.js": "./src/scoring.js?v=3",
+      "./src/importers.js": "./src/importers.js?v=3",
+      "./src/time.js": "./src/time.js?v=3",
+      "./src/config-cpm.js": "./src/config-cpm.js?v=3"
+    }
+  }
+  </script>
+  <script type="module" src="app.js?v=3"></script>
 </head>
 <body>
   <header class="topbar no-print">
