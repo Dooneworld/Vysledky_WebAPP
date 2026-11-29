@@ -2,7 +2,7 @@
 // do prohlížeče (localStorage) a na požádání do souboru závodu (JSON).
 
 import {
-  createRace, loadRace, groupOf, categoryOf, groupResults, groupDisciplines,
+  createRace, loadRace, groupOf, swimBlocks, categoryOf, groupResults, groupDisciplines,
   laserRunStartList, swimHeats, resultOf, newAthleteId,
 } from './src/race.js';
 import { importPortalEntries, importCardSys } from './src/importers.js';
@@ -56,7 +56,7 @@ function birthYear(a) { return a.birthDate ? a.birthDate.slice(0, 4) : ''; }
 function printHeader(subtitle) {
   const i = race.info;
   return `<div class="print-header">
-    <div class="title">${esc(i.name || 'Závod v moderním pětiboji')}</div>
+    <div class="title">${i.name ? esc(i.name) : '<span class="no-print muted">Název závodu vyplňte na záložce Závod</span>'}</div>
     ${i.subtitle ? `<div class="sub">${esc(i.subtitle)}</div>` : ''}
     <div class="sub">${esc([i.date, i.organizer].filter(Boolean).join(' · '))}</div>
     <h3>${esc(subtitle)}</h3>
@@ -146,12 +146,15 @@ function renderInfo() {
     else if (el.name) el.value = race.info[el.name] ?? '';
   }
 }
-$('#info-form').addEventListener('input', (e) => {
+$('#info-form').addEventListener('submit', (e) => e.preventDefault());
+const onInfo = (e) => {
   const el = e.target;
   if (el.name === 'swimLanes') race.config.swimLanes = Math.max(1, Math.min(10, Number(el.value) || 6));
   else race.info[el.name] = el.value;
   persist();
-});
+};
+$('#info-form').addEventListener('input', onInfo);
+$('#info-form').addEventListener('change', onInfo);
 
 // ---------- závodníci ----------
 
@@ -253,20 +256,50 @@ $('#file-portal').onchange = async (e) => {
 
 function renderSwim() {
   const groups = groupsWithAthletes();
-  if (!groups.length) { $('#swim-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>'; return; }
+  if (!groups.length) {
+    $('#swim-plan').innerHTML = '';
+    $('#swim-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>';
+    return;
+  }
+  const blocks = swimBlocks(race, groups);
+  const maxNo = Math.max(groups.length, ...blocks.map((b) => b.no));
+  // Nastavení: která skupina plave v kterém bloku a kdy blok začíná.
+  $('#swim-plan').innerHTML = `<table class="grid plan"><thead><tr><th>Skupina</th><th class="num">Počet</th><th>Plave v bloku</th></tr></thead><tbody>${
+    groups.map((g) => {
+      const no = blocks.find((b) => b.groups.includes(g)).no;
+      const count = race.athletes.filter((a) => groupOf(race, a)?.id === g.id).length;
+      return `<tr><td>${esc(g.title)}</td><td class="num">${count}</td><td><select data-block-of="${esc(g.id)}">${
+        Array.from({ length: maxNo }, (_, i) => `<option value="${i + 1}"${i + 1 === no ? ' selected' : ''}>${i + 1}. blok</option>`).join('')
+      }</select></td></tr>`;
+    }).join('')
+  }</tbody></table>
+  <p class="muted">Skupiny se stejným číslem bloku plavou společně (MIX) a rozplavby se tvoří ze všech dohromady.</p>`;
+
   let heatNo = 0;
-  $('#swim-list').innerHTML = groups.map((g) => {
-    const athletes = race.athletes.filter((a) => groupOf(race, a)?.id === g.id && !race.results[a.id]?.excluded);
+  $('#swim-list').innerHTML = blocks.map((b) => {
+    const ids = new Set(b.groups.map((g) => g.id));
+    const athletes = race.athletes.filter((a) => ids.has(groupOf(race, a)?.id) && !race.results[a.id]?.excluded);
     const heats = swimHeats(athletes, race.config.swimLanes);
-    const blocks = heats.map((heat) => {
+    const mixed = b.groups.length > 1;
+    const heatHtml = heats.map((heat) => {
       heatNo += 1;
-      return `<div><h3>${heatNo}. rozplavba</h3><table class="grid"><thead><tr><th class="num">Dráha</th><th>Příjmení a jméno</th><th>Roč.</th><th>Oddíl</th><th class="num">Přihl. čas</th><th class="num">Čas</th></tr></thead><tbody>${
-        heat.map(({ athlete: a, lane }) => `<tr><td class="num">${lane}</td><td>${esc(athleteName(a))}</td><td>${esc(birthYear(a))}</td><td>${esc(a.clubShort)}</td><td class="num">${esc(formatTime(a.swimEntryTime, { alwaysMinutes: true }))}</td><td></td></tr>`).join('')
+      return `<div><h3>${heatNo}. rozplavba</h3><table class="grid"><thead><tr><th class="num">Dráha</th><th>Příjmení a jméno</th><th>Roč.</th>${mixed ? '<th>Kat.</th>' : ''}<th>Oddíl</th><th class="num">Přihl. čas</th><th class="num">Čas</th></tr></thead><tbody>${
+        heat.map(({ athlete: a, lane }) => `<tr><td class="num">${lane}</td><td>${esc(athleteName(a))}</td><td>${esc(birthYear(a))}</td>${mixed ? `<td>${esc(a.category)} ${a.sex === 'F' ? 'ž' : 'm'}</td>` : ''}<td>${esc(a.clubShort)}</td><td class="num">${esc(formatTime(a.swimEntryTime, { alwaysMinutes: true }))}</td><td></td></tr>`).join('')
       }</tbody></table></div>`;
     }).join('');
-    return `<div class="print-block">${printHeader(`Startovní listina plavání – ${g.title}`)}<div class="heats">${blocks}</div>${printFooter()}</div>`;
+    const title = b.groups.map((g) => g.title).join(' + ');
+    return `<div class="print-block">${printHeader(`Startovní listina plavání – ${title}`)}
+      <div class="block-start">Start: <input class="time no-print" data-block-start="${b.no}" value="${esc(b.start)}" placeholder="hh:mm"><span class="print-only">${esc(b.start || '______')}</span></div>
+      <div class="heats">${heatHtml}</div>${printFooter()}</div>`;
   }).join('');
 }
+
+$('#tab-plavani').addEventListener('change', (e) => {
+  const g = e.target.dataset.blockOf;
+  const st = e.target.dataset.blockStart;
+  if (g) { race.swimPlan.blockOf[g] = Number(e.target.value); persist(); renderSwim(); }
+  if (st) { race.swimPlan.start[st] = e.target.value.trim(); persist(); }
+});
 
 // ---------- zadávání výsledků ----------
 
@@ -286,7 +319,10 @@ function renderEntry() {
     return;
   }
   if (!groups.some((g) => g.id === entryGroupId)) entryGroupId = groups[0].id;
-  sel.innerHTML = groups.map((g) => `<option value="${esc(g.id)}"${g.id === entryGroupId ? ' selected' : ''}>${esc(g.title)}</option>`).join('');
+  sel.innerHTML = groups.map((g) => {
+    const n = race.athletes.filter((a) => groupOf(race, a)?.id === g.id).length;
+    return `<button type="button" data-group="${esc(g.id)}" class="${g.id === entryGroupId ? 'active' : ''}">${esc(g.title)} <span class="count">${n}</span></button>`;
+  }).join('');
   const group = groups.find((g) => g.id === entryGroupId);
   const discs = groupDisciplines(race, group);
   const rows = race.athletes.filter((a) => groupOf(race, a)?.id === group.id).sort(byName);
@@ -327,7 +363,10 @@ function refreshEntryNumbers() {
   }
 }
 
-$('#entry-group').onchange = (e) => { entryGroupId = e.target.value; renderEntry(); };
+$('#entry-group').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-group]');
+  if (b) { entryGroupId = b.dataset.group; renderEntry(); }
+});
 
 $('#entry').addEventListener('change', (e) => {
   const tr = e.target.closest('tr[data-id]');

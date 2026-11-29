@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRace, loadRace, groupResults, swimHeats, laneSeeding, laserRunStartList } from '../src/race.js';
+import { createRace, loadRace, swimBlocks, groupResults, swimHeats, laneSeeding, laserRunStartList } from '../src/race.js';
 
 test('dráhy: nejrychlejší uprostřed', () => {
   assert.deepEqual(laneSeeding(6), [3, 4, 2, 5, 1, 6]);
@@ -41,4 +41,15 @@ test('soubor závodu: načtení doplní chybějící části', () => {
   assert.equal(r.info.name, 'Test');
   assert.equal(r.config.swimLanes, 6);
   assert.throws(() => loadRace({ foo: 1 }), /není soubor závodu/);
+});
+
+test('bloky rozplaveb: výchozí po skupinách, sloučení podle čísla bloku', () => {
+  const race = createRace();
+  const g = (id) => race.config.groups.find((x) => x.id === id);
+  const groups = [g('J-F'), g('U19-F'), g('U17-F')];
+  assert.deepEqual(swimBlocks(race, groups).map((b) => b.groups.map((x) => x.id)), [['J-F'], ['U19-F'], ['U17-F']]);
+  race.swimPlan.blockOf = { 'J-F': 3, 'U19-F': 3 };
+  race.swimPlan.start = { 3: '10:30' };
+  const blocks = swimBlocks(race, groups);
+  assert.deepEqual(blocks.map((b) => [b.no, b.groups.map((x) => x.id), b.start]), [[3, ['J-F', 'U19-F'], '10:30'], [5, ['U17-F'], '']]);
 });

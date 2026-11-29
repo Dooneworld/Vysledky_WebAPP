@@ -21,6 +21,8 @@ export function createRace() {
       clubAbbreviations: CLUB_ABBREVIATIONS,
       swimLanes: 6,
     }),
+    // Rozplavby: které skupiny plavou spolu (číslo bloku) a čas startu bloku.
+    swimPlan: { blockOf: {}, start: {} },
     athletes: [],
     results: {},
   };
@@ -38,7 +40,23 @@ export function loadRace(data) {
     info: { ...base.info, ...data.info },
     config: { ...base.config, ...data.config },
     results: data.results ?? {},
+    swimPlan: { ...base.swimPlan, ...data.swimPlan },
   };
+}
+
+/**
+ * Bloky rozplaveb: skupiny se stejným číslem bloku plavou dohromady (MIX).
+ * Výchozí je každá skupina zvlášť, v pořadí výsledkových skupin.
+ * Vrací [{ no, groups: [group], start }] seřazené podle čísla bloku.
+ */
+export function swimBlocks(race, groups) {
+  const map = new Map();
+  groups.forEach((g) => {
+    const no = Number(race.swimPlan?.blockOf?.[g.id]) || race.config.groups.findIndex((x) => x.id === g.id) + 1;
+    if (!map.has(no)) map.set(no, { no, groups: [], start: race.swimPlan?.start?.[no] ?? '' });
+    map.get(no).groups.push(g);
+  });
+  return [...map.values()].sort((a, b) => a.no - b.no);
 }
 
 export function groupOf(race, athlete) {

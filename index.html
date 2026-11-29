@@ -38,9 +38,9 @@
     <section id="tab-zavod" class="tab active">
       <h2>Údaje o závodu</h2>
       <form id="info-form" class="info-grid">
-        <label>Název soutěže<input name="name" placeholder="6. kolo Českého poháru mládeže 2026"></label>
-        <label>Podnázev<input name="subtitle" placeholder="kategorie U15 – OPEN"></label>
-        <label>Datum<input name="date" placeholder="4. října 2026"></label>
+        <label>Název soutěže<input name="name" placeholder="např. 6. kolo Českého poháru mládeže 2026"></label>
+        <label>Podnázev<input name="subtitle" placeholder="např. kategorie U15 – OPEN"></label>
+        <label>Datum<input name="date" placeholder="např. 4. října 2026"></label>
         <label>Pořadatel a místo<input name="organizer"></label>
         <label>Ředitel soutěže<input name="director"></label>
         <label>Hlavní rozhodčí<input name="referee"></label>
@@ -69,6 +69,7 @@
         <h2>Startovka plavání</h2>
         <div class="actions"><button type="button" data-print>Tisk</button></div>
       </div>
+      <div id="swim-plan" class="no-print"></div>
       <div id="swim-list"></div>
     </section>
 
@@ -77,10 +78,10 @@
       <div class="section-head">
         <h2>Zadávání výsledků</h2>
         <div class="actions">
-          <select id="entry-group" aria-label="Skupina"></select>
           <label class="button">Import šermu z CardSysu<input id="file-cardsys" type="file" accept=".xls,.xlsx,.csv" hidden></label>
         </div>
       </div>
+      <div id="entry-group" class="group-switch" role="tablist" aria-label="Skupina"></div>
       <p class="muted">Časy pište jako 1:04.99 nebo 64.99, laser-run jako 13:34.51. Místo času lze zadat DNS, DNF nebo DSQ.</p>
       <div class="table-wrap"><table id="entry" class="grid entry"></table></div>
     </section>
