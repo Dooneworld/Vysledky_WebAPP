@@ -11,8 +11,10 @@ První verze aplikace (`index.html`, `app.js`, `styles.css`):
 - **Závod** – název, datum, pořadatel, rozhodčí; uložení a otevření souboru závodu (`.cpm.json`),
   průběžné ukládání v prohlížeči.
 - **Závodníci** – import přihlášek z portálu, ruční přidání, úpravy a odebrání.
+- **Startovka OCR** – dvojice A/B ve stejné kategorii a pohlaví, bloky s časem startu,
+  pořadí podle přihlášení, losem nebo ručně šipkami.
 - **Startovka plavání** – rozplavby podle přihlášeného času, nejrychlejší uprostřed bazénu.
-- **Zadávání výsledků** – po skupinách, body a pořadí se počítají hned; import šermu z CardSysu.
+- **Zadávání výsledků** – po skupinách (včetně penalizace OCR), body a pořadí se počítají hned; import šermu z CardSysu.
   Enter skočí na stejné pole o řádek níž.
 - **Startovka laser-runu** – handicapové starty.
 - **Výsledková listina** – po skupinách, stejný součet je zvýrazněný, tisk do PDF přes prohlížeč.

@@ -23,6 +23,9 @@ export function createRace() {
     }),
     // Rozplavby: které skupiny plavou spolu (číslo bloku) a čas startu bloku.
     swimPlan: { blockOf: {}, start: {} },
+    // Starty OCR: které kategorie běží ve stejném bloku a čas startu bloku.
+    // order: ruční pořadí nebo los v kategorii ({ 'U17|F': [id, ...] }).
+    ocrPlan: { blockOf: {}, start: {}, order: {} },
     athletes: [],
     results: {},
   };
@@ -41,6 +44,7 @@ export function loadRace(data) {
     config: { ...base.config, ...data.config },
     results: data.results ?? {},
     swimPlan: { ...base.swimPlan, ...data.swimPlan },
+    ocrPlan: { ...base.ocrPlan, ...data.ocrPlan, order: { ...data.ocrPlan?.order } },
   };
 }
 
@@ -89,6 +93,79 @@ export function blockHeats(race, block) {
   const sexes = [...new Set(block.units.map((u) => u.sex))];
   return sexes.flatMap((sex) =>
     swimHeats(athletes.filter((a) => a.sex === sex), race.config.swimLanes).map((lanes) => ({ sex, lanes })));
+}
+
+/**
+ * Výchozí blok OCR podle sešitu ČPM: starší kategorie (se šermem) ženy v 1. bloku,
+ * muži ve 2., kategorie bez šermu (U15) společně ve 3. bloku.
+ */
+function defaultOcrBlock(race, unit) {
+  const cat = categoryOf(race, unit.category);
+  if (cat && !cat.disciplines.includes('fencing')) return 3;
+  return unit.sex === 'F' ? 1 : 2;
+}
+
+/** Bloky OCR: [{ no, units, start }] seřazené podle čísla bloku. */
+export function ocrBlocks(race, units = swimUnits(race)) {
+  const map = new Map();
+  for (const u of units) {
+    const no = Number(race.ocrPlan?.blockOf?.[u.id]) || defaultOcrBlock(race, u);
+    if (!map.has(no)) map.set(no, { no, units: [], start: race.ocrPlan?.start?.[no] ?? '' });
+    map.get(no).units.push(u);
+  }
+  return [...map.values()].sort((a, b) => a.no - b.no);
+}
+
+/**
+ * Dvojice OCR v bloku (dráha A a B). Dvojice nepřesahují kategorii ani pohlaví:
+ * v bloku jdou nejdřív ženy, pak muži, v pořadí kategorií. Uvnitř kategorie podle
+ * ručního pořadí / losu (ocrPlan.order), jinak podle pořadí přihlášení. Lichý počet: poslední dvojice má prázdnou dráhu B.
+ * Vrací [{ no, unit, a, b }].
+ */
+export function ocrPairs(race, block) {
+  const units = [...block.units].sort((x, y) => (x.sex === y.sex ? 0 : x.sex === 'F' ? -1 : 1));
+  const pairs = [];
+  for (const u of units) {
+    const list = ocrOrder(race, u).filter((a) => !race.results[a.id]?.excluded);
+    for (let i = 0; i < list.length; i += 2) {
+      pairs.push({ no: pairs.length + 1, unit: u, a: list[i], b: list[i + 1] ?? null });
+    }
+  }
+  return pairs;
+}
+
+/** Závodníci jednotky (kategorie + pohlaví) v pořadí pro OCR. */
+export function ocrOrder(race, unit) {
+  const members = race.athletes.filter((a) => a.category === unit.category && a.sex === unit.sex);
+  const saved = race.ocrPlan?.order?.[unit.id] ?? [];
+  const pos = new Map(saved.map((id, i) => [id, i]));
+  // Kdo v uloženém pořadí není (přidaný později), jde na konec v pořadí přihlášení.
+  return members
+    .map((a, i) => ({ a, k: pos.has(a.id) ? pos.get(a.id) : saved.length + i }))
+    .sort((x, y) => x.k - y.k)
+    .map((x) => x.a);
+}
+
+/** Posune závodníka v pořadí OCR o krok (-1 nahoru, +1 dolů). */
+export function moveInOcrOrder(race, unit, id, step) {
+  const ids = ocrOrder(race, unit).map((a) => a.id);
+  const i = ids.indexOf(id);
+  const j = i + step;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  race.ocrPlan.order[unit.id] = ids;
+}
+
+/** Los pořadí OCR v jednotkách bloku. random() lze podstrčit v testech. */
+export function drawOcrOrder(race, block, random = Math.random) {
+  for (const u of block.units) {
+    const ids = ocrOrder(race, u).map((a) => a.id);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    race.ocrPlan.order[u.id] = ids;
+  }
 }
 
 export function groupOf(race, athlete) {

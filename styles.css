@@ -106,7 +106,7 @@ table.grid { border-collapse: collapse; width: 100%; }
 .group-switch button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .group-switch .count { opacity: .75; font-size: 12px; margin-left: 4px; }
 .info-grid input::placeholder { color: var(--muted); opacity: .6; font-style: italic; }
-#swim-plan { margin-bottom: 16px; max-width: 520px; }
+#swim-plan, #ocr-plan { margin-bottom: 16px; max-width: 520px; }
 #swim-plan .table-wrap, table.plan { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .block-start { text-align: center; font-weight: 600; margin-bottom: 4px; }
 .block-start input { width: 80px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; text-align: center; }
@@ -125,3 +125,10 @@ table.grid { border-collapse: collapse; width: 100%; }
   .table-wrap { border: none; overflow: visible; }
   body { font-size: 11px; }
 }
+
+table.ocr tr.unit-start td { border-top: 2px solid var(--text); }
+table.ocr td[rowspan] { vertical-align: middle; font-weight: 600; }
+.move button { padding: 0 3px; }
+.block-start button { margin-left: 12px; font-weight: 400; }
+table.ocr th:nth-child(-n+2), table.ocr td.num { width: 4.5em; }
+table.ocr th:nth-last-child(-n+2) { width: 6em; }
