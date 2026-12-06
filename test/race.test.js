@@ -61,3 +61,36 @@ test('bloky rozplaveb po kategoriích, ženy a muži nikdy v jedné rozplavbě',
   const heats = blockHeats(race, blocks[1]);
   assert.deepEqual(heats.map((h) => [h.sex, h.lanes.map((l) => l.athlete.id).sort()]), [['F', ['o1', 'u1', 'u2']], ['M', ['m1', 'm2']]]);
 });
+
+test('OCR: výchozí bloky, dvojice v kategorii, ruční pořadí a los', async () => {
+  const { ocrBlocks, ocrPairs, moveInOcrOrder, drawOcrOrder, swimUnits } = await import('../src/race.js');
+  const race = createRace();
+  const ath = (id, category, sex) => ({ id, category, sex });
+  race.athletes = [
+    ath('f1', 'U17', 'F'), ath('f2', 'U17', 'F'), ath('f3', 'U17', 'F'),
+    ath('f4', 'U19', 'F'), ath('m1', 'U17', 'M'), ath('m2', 'U17', 'M'),
+    ath('k1', 'U15', 'M'), ath('k2', 'U15', 'F'),
+  ];
+  const blocks = ocrBlocks(race);
+  assert.deepEqual(blocks.map((b) => [b.no, b.units.map((u) => u.id)]), [
+    [1, ['U19|F', 'U17|F']], [2, ['U17|M']], [3, ['U15|F', 'U15|M']],
+  ]);
+  const pairs = ocrPairs(race, blocks[0]).map((p) => [p.no, p.a.id, p.b?.id ?? null]);
+  assert.deepEqual(pairs, [[1, 'f4', null], [2, 'f1', 'f2'], [3, 'f3', null]]);
+  // U15: ženy před muži, dvojice nesmíchají pohlaví
+  assert.deepEqual(ocrPairs(race, blocks[2]).map((p) => [p.a.id, p.b?.id ?? null]), [['k2', null], ['k1', null]]);
+
+  const u17f = swimUnits(race).find((u) => u.id === 'U17|F');
+  moveInOcrOrder(race, u17f, 'f3', -1);
+  assert.deepEqual(ocrPairs(race, blocks[0]).slice(1).map((p) => [p.a.id, p.b?.id ?? null]), [['f1', 'f3'], ['f2', null]]);
+  race.athletes.push(ath('f5', 'U17', 'F'));
+  assert.deepEqual(ocrPairs(race, ocrBlocks(race)[0]).slice(1).map((p) => [p.a.id, p.b?.id ?? null]), [['f1', 'f3'], ['f2', 'f5']]);
+
+  drawOcrOrder(race, ocrBlocks(race)[0], () => 0);
+  const ids = ocrPairs(race, ocrBlocks(race)[0]).slice(1).flatMap((p) => [p.a.id, p.b?.id]);
+  assert.deepEqual([...ids].sort(), ['f1', 'f2', 'f3', 'f5']);
+
+  // Starší soubor závodu bez ocrPlan
+  const old = loadRace({ athletes: [], results: {} });
+  assert.deepEqual(old.ocrPlan.order, {});
+});

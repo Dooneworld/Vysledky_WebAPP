@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Výsledky ČPM</title>
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
   <!-- SheetJS pro čtení souborů Excel (přihlášky, CardSys) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- Verze souborů: při každé změně aplikace zvyšte číslo v=, aby prohlížeče
@@ -12,15 +12,15 @@
   <script type="importmap">
   {
     "imports": {
-      "./src/race.js": "./src/race.js?v=4",
-      "./src/scoring.js": "./src/scoring.js?v=4",
-      "./src/importers.js": "./src/importers.js?v=4",
-      "./src/time.js": "./src/time.js?v=4",
-      "./src/config-cpm.js": "./src/config-cpm.js?v=4"
+      "./src/race.js": "./src/race.js?v=5",
+      "./src/scoring.js": "./src/scoring.js?v=5",
+      "./src/importers.js": "./src/importers.js?v=5",
+      "./src/time.js": "./src/time.js?v=5",
+      "./src/config-cpm.js": "./src/config-cpm.js?v=5"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </head>
 <body>
   <header class="topbar no-print">
@@ -38,6 +38,7 @@
   <nav class="tabs no-print" id="tabs">
     <button data-tab="zavod" class="active">Závod</button>
     <button data-tab="zavodnici">Závodníci</button>
+    <button data-tab="ocr">Startovka OCR</button>
     <button data-tab="plavani">Startovka plavání</button>
     <button data-tab="vysledky">Zadávání výsledků</button>
     <button data-tab="laserrun">Startovka laser-runu</button>
@@ -74,6 +75,16 @@
         </div>
       </div>
       <div class="table-wrap"><table id="athletes" class="grid"></table></div>
+    </section>
+
+    <!-- Startovka OCR -->
+    <section id="tab-ocr" class="tab">
+      <div class="section-head no-print">
+        <h2>Startovka OCR</h2>
+        <div class="actions"><button type="button" data-print>Tisk</button></div>
+      </div>
+      <div id="ocr-plan" class="no-print"></div>
+      <div id="ocr-list"></div>
     </section>
 
     <!-- Startovka plavání -->

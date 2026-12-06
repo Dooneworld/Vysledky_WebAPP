@@ -2,7 +2,7 @@
 // do prohlížeče (localStorage) a na požádání do souboru závodu (JSON).
 
 import {
-  createRace, loadRace, groupOf, swimBlocks, swimUnits, blockHeats, categoryOf, groupResults, groupDisciplines,
+  createRace, loadRace, groupOf, swimBlocks, ocrBlocks, ocrPairs, moveInOcrOrder, drawOcrOrder, swimUnits, blockHeats, categoryOf, groupResults, groupDisciplines,
   laserRunStartList, swimHeats, resultOf, newAthleteId,
 } from './src/race.js';
 import { importPortalEntries, importCardSys } from './src/importers.js';
@@ -81,6 +81,7 @@ const groupsWithAthletes = () => race.config.groups.filter((g) => race.athletes.
 const renderers = {
   zavod: renderInfo,
   zavodnici: renderAthletes,
+  ocr: renderOcr,
   plavani: renderSwim,
   vysledky: renderEntry,
   laserrun: renderLaserRun,
@@ -298,10 +299,74 @@ $('#tab-plavani').addEventListener('change', (e) => {
   if (st) { race.swimPlan.start[st] = e.target.value.trim(); persist(); }
 });
 
+// ---------- startovka OCR ----------
+
+function renderOcr() {
+  const units = swimUnits(race);
+  if (!units.length) {
+    $('#ocr-plan').innerHTML = '';
+    $('#ocr-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>';
+    return;
+  }
+  const blocks = ocrBlocks(race, units);
+  const maxNo = Math.max(units.length, ...blocks.map((b) => b.no));
+  $('#ocr-plan').innerHTML = `<table class="grid plan"><thead><tr><th>Kategorie</th><th class="num">Počet</th><th>Běží v bloku</th></tr></thead><tbody>${
+    units.map((u) => {
+      const no = blocks.find((b) => b.units.includes(u)).no;
+      const count = race.athletes.filter((a) => a.category === u.category && a.sex === u.sex).length;
+      return `<tr><td>${esc(u.title)}</td><td class="num">${count}</td><td><select data-ocr-block-of="${esc(u.id)}">${
+        Array.from({ length: maxNo }, (_, i) => `<option value="${i + 1}"${i + 1 === no ? ' selected' : ''}>${i + 1}. blok</option>`).join('')
+      }</select></td></tr>`;
+    }).join('')
+  }</tbody></table>
+  <p class="muted">Dvojice jsou vždy ze stejné kategorie a pohlaví. Výchozí je pořadí přihlášení;
+    tlačítkem <em>Rozlosovat</em> nebo šipkami ↑↓ u jmen ho změníte.</p>`;
+
+  $('#ocr-list').innerHTML = blocks.map((b) => {
+    const pairs = ocrPairs(race, b);
+    const title = b.units.map((u) => u.title).join(' + ');
+    let prevUnit = null;
+    const rows = pairs.map((p) => {
+      const sep = prevUnit && prevUnit !== p.unit ? ' class="unit-start"' : '';
+      prevUnit = p.unit;
+      const move = (a) => (a ? ` <span class="no-print move"><button type="button" class="link" data-ocr-move="-1" data-unit="${esc(p.unit.id)}" data-id="${esc(a.id)}" title="Posunout nahoru">↑</button><button type="button" class="link" data-ocr-move="1" data-unit="${esc(p.unit.id)}" data-id="${esc(a.id)}" title="Posunout dolů">↓</button></span>` : '');
+      const cell = (a, lane) => `<td class="num">${lane}</td><td>${a ? esc(athleteName(a)) + move(a) : ''}</td><td>${a ? esc(birthYear(a)) : ''}</td><td>${a ? esc(a.category) : ''}</td><td>${a ? esc(a.clubShort) : ''}</td><td></td><td></td>`;
+      return `<tr${sep}><td class="num" rowspan="2">${p.no}</td>${cell(p.a, 'A')}</tr><tr>${cell(p.b, 'B')}</tr>`;
+    }).join('');
+    return `<div class="print-block">${printHeader(`Startovní listina OCR – ${title}`)}
+      <div class="block-start">Start: <input class="time no-print" data-ocr-start="${b.no}" value="${esc(b.start)}" placeholder="hh:mm"><span class="print-only">${esc(b.start || '______')}</span>
+        <button type="button" class="no-print" data-ocr-draw="${b.no}">Rozlosovat</button></div>
+      <table class="grid ocr"><thead><tr><th class="num">Dvojice</th><th class="num">Dráha</th><th>Příjmení a jméno</th><th>Roč.</th><th>Kat.</th><th>Oddíl</th><th class="num">Čas</th><th class="num">Pen.</th></tr></thead><tbody>${rows}</tbody></table>
+      ${printFooter()}</div>`;
+  }).join('');
+}
+
+$('#tab-ocr').addEventListener('change', (e) => {
+  const g = e.target.dataset.ocrBlockOf;
+  const st = e.target.dataset.ocrStart;
+  if (g) { race.ocrPlan.blockOf[g] = Number(e.target.value); persist(); renderOcr(); }
+  if (st) { race.ocrPlan.start[st] = e.target.value.trim(); persist(); }
+});
+
+$('#tab-ocr').addEventListener('click', (e) => {
+  const mv = e.target.closest('[data-ocr-move]');
+  const dr = e.target.closest('[data-ocr-draw]');
+  if (mv) {
+    const unit = swimUnits(race).find((u) => u.id === mv.dataset.unit);
+    if (unit) moveInOcrOrder(race, unit, mv.dataset.id, Number(mv.dataset.ocrMove));
+  } else if (dr) {
+    const block = ocrBlocks(race).find((b) => b.no === Number(dr.dataset.ocrDraw));
+    if (!block || !confirm('Rozlosovat pořadí dvojic v tomto bloku? Dosavadní pořadí se přepíše.')) return;
+    drawOcrOrder(race, block);
+  } else return;
+  persist();
+  renderOcr();
+});
+
 // ---------- zadávání výsledků ----------
 
 const ENTRY_COLS = {
-  ocr: [['ocr', 'OCR čas', 'time']],
+  ocr: [['ocr', 'OCR čas', 'time'], ['pen:ocr', 'Pen.', 'small']],
   fencing: [['fencingResult', 'Šerm V/D', 'small'], ['fencingPoints', 'Šerm b', 'small']],
   swim: [['swim', 'Plavání čas', 'time'], ['pen:swim', 'Pen.', 'small']],
   laserRun: [['laserRun', 'LR čas', 'time'], ['pen:laserRun', 'Pen.', 'small']],
