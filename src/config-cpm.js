@@ -15,6 +15,18 @@ export const RULES = {
   laserRunU15: { baseTime: s(150), basePoints: 810, pointsPerSecond: 1 }, //  500 b = 7:40
 };
 
+// Starší tabulky z listu TABULKY. Výsledková listina ČPM 2026 (VS, VS 5) je nepoužívá,
+// jsou tu pro klubové závody nebo starší pravidla. Všechny dávají 1 b za 0,5 s.
+// ODHAD: nevíme, jestli se ještě někde používají a pro jakou délku tratě; ověřit u uživatele.
+export const OTHER_RULES = {
+  // "Plavání U17 a U19" (PU17U19): 352 b za 1:39,00.
+  swimU17U19_2b: { baseTime: s(99), basePoints: 352, pointsPerSecond: 2 },
+  // "Plavání U15" (PU15_): 370 b za 20,00 s.
+  swimU15_2b: { baseTime: s(20), basePoints: 370, pointsPerSecond: 2 },
+  // "OCR staré": 340 b za 20,00 s.
+  ocrOld: { baseTime: s(20), basePoints: 340, pointsPerSecond: 2 },
+};
+
 export const DISCIPLINES = {
   ocr: 'OCR',
   fencing: 'Šerm',
@@ -43,6 +55,8 @@ export const RESULT_GROUPS = [
   { id: 'U15-M', title: 'U15 – starší žáci', categories: ['U15'], sex: 'M' },
 ];
 
+// Handicap do laser-runu. List TABULKY, oblast "čas" (S3:T4803): body 0 až 480 po 0,1
+// -> sekundy 1:1, tedy 1 bod = 1 s. Strop 90 s je ze startovek laser-runu (LR U15, LR velky).
 export const HANDICAP = { maxHandicap: 90, secondsPerPoint: 1 };
 
 // Zkratky oddílů na výsledcích (PRAC, sloupce M:N). Neznámý oddíl zůstane celým názvem.
