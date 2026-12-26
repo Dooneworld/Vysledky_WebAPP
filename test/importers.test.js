@@ -57,3 +57,19 @@ test('import šermu z CardSysu', () => {
   assert.equal(unmatched.length, 1);
   assert.match(warnings[0], /HOST Někdo: nenalezen/);
 });
+
+test('obecná tabulka přihlášek: CSV se středníky, ročník, celé jméno, kategorie podle názvu', async () => {
+  const { parseCsv, importGenericEntries } = await import('../src/importers.js');
+  const { CATEGORIES } = await import('../src/config-cpm.js');
+  const csv = '\uFEFFPříjmení a jméno;Ročník;Pohlaví;Kategorie;Klub;Čas plavání\r\n"Nováková Eva";2011;Ž;U15;TJ Test;1:12.50\r\nNovák Jan;2010;m;Junior;"Klub ""A""";\r\nBez Kategorie;2010;M;U99;;\r\n';
+  const rows = parseCsv(csv);
+  assert.equal(rows.length, 4);
+  const { athletes, warnings } = importGenericEntries(rows, { categories: CATEGORIES });
+  assert.equal(athletes.length, 3);
+  assert.deepEqual(athletes.map((a) => [a.lastName, a.firstName, a.sex, a.category, a.birthDate]), [
+    ['Nováková', 'Eva', 'F', 'U15', '2011-01-01'], ['Novák', 'Jan', 'M', 'J', '2010-01-01'], ['Bez', 'Kategorie', 'M', null, '2010-01-01'],
+  ]);
+  assert.equal(athletes[0].swimEntryTime, 7250);
+  assert.equal(athletes[1].club, 'Klub "A"');
+  assert.equal(warnings.length, 1);
+});

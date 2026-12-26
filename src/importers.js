@@ -151,3 +151,103 @@ export function importCardSys(rows, athletes) {
   }
   return { matched, unmatched, warnings };
 }
+
+/** Sloupce obecné tabulky přihlášek a názvy, pod kterými je poznáme (bez diakritiky). */
+export const GENERIC_COLUMNS = {
+  lastName: ['prijmeni', 'last name', 'surname', 'prijmeni zavodnika'],
+  firstName: ['jmeno', 'first name', 'krestni jmeno'],
+  fullName: ['prijmeni a jmeno', 'jmeno a prijmeni', 'zavodnik', 'name'],
+  regNumber: ['registracni cislo', 'reg cislo', 'reg c', 'registrace', 'id'],
+  birthDate: ['datum narozeni', 'narozen', 'narozena', 'rocnik', 'roc', 'rok narozeni', 'birth'],
+  sex: ['pohlavi', 'sex', 'gender', 'z m'],
+  category: ['kategorie', 'kat', 'category'],
+  club: ['oddil', 'klub', 'club', 'oddil klub'],
+  swimEntryTime: ['cas plavani', 'prihlaseny cas', 'plavani', 'swim'],
+};
+
+export const GENERIC_TEMPLATE_HEADER = ['Příjmení', 'Jméno', 'Registrační číslo', 'Datum narození', 'Pohlaví', 'Kategorie', 'Oddíl', 'Čas plavání'];
+
+/** Jednoduché čtení CSV (oddělovač ; , nebo tabulátor, uvozovky). Funguje i bez internetu. */
+export function parseCsv(text) {
+  const t = text.replace(/^\uFEFF/, '');
+  const firstLine = t.split(/\r?\n/, 1)[0];
+  const delim = [';', '\t', ','].map((d) => [d, firstLine.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let q = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) {
+      if (ch === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && t[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+}
+
+/**
+ * Obecná tabulka přihlášek (CSV nebo Excel z jakéhokoli zdroje, např. klubový závod).
+ * Sloupce se poznají podle názvu v prvním řádku (viz GENERIC_COLUMNS), pořadí je libovolné.
+ * Kategorie se páruje podle kódu, názvu nebo kategorie v přihláškách (J, Junior, JUNIOR).
+ */
+export function importGenericEntries(rows, { categories, clubAbbreviations = {} }) {
+  const header = (rows[0] ?? []).map((h) => normalizeName(h));
+  const idx = {};
+  for (const [key, names] of Object.entries(GENERIC_COLUMNS)) {
+    idx[key] = header.findIndex((h) => names.includes(h));
+  }
+  if (idx.lastName < 0 && idx.fullName < 0) {
+    throw new Error('V prvním řádku tabulky chybí sloupec Příjmení (nebo Příjmení a jméno).');
+  }
+  const catKey = new Map();
+  for (const c of categories) {
+    for (const k of [c.code, c.label, c.portal]) if (k) catKey.set(normalizeName(k), c.code);
+  }
+  const warnings = [];
+  const athletes = [];
+  rows.slice(1).forEach((r, i) => {
+    const line = i + 2;
+    const get = (k) => (idx[k] >= 0 ? r[idx[k]] : null);
+    const str = (k) => String(get(k) ?? '').trim();
+    let last = str('lastName');
+    let first = str('firstName');
+    if (!last && str('fullName')) {
+      const parts = str('fullName').split(/\s+/);
+      last = parts.shift();
+      first = first || parts.join(' ');
+    }
+    if (!last && !first) return;
+    const label = `${last} ${first}`.trim();
+    const catRaw = str('category');
+    const category = catKey.get(normalizeName(catRaw)) ?? null;
+    if (!category) warnings.push(`Řádek ${line}: ${label} má neznámou kategorii „${catRaw}“.`);
+    const sexRaw = normalizeName(str('sex'));
+    const sex = /^(z|f|w)/.test(sexRaw) ? 'F' : /^m/.test(sexRaw) ? 'M' : null;
+    if (!sex) warnings.push(`Řádek ${line}: ${label} nemá vyplněné pohlaví (Ž/M).`);
+    let birthDate = excelDateToISO(get('birthDate'));
+    if (/^\d{4}$/.test(String(birthDate ?? ''))) birthDate = `${birthDate}-01-01`;
+    if (typeof get('birthDate') === 'number' && get('birthDate') > 1900 && get('birthDate') < 2100) birthDate = `${get('birthDate')}-01-01`;
+    const club = str('club');
+    const reg = str('regNumber');
+    athletes.push({
+      id: reg || `tabulka-${line}-${normalizeName(label).replace(/ /g, '-')}`,
+      regNumber: reg,
+      firstName: first,
+      lastName: last,
+      birthDate,
+      sex,
+      category,
+      club,
+      clubShort: clubAbbreviations[club] ?? club,
+      swimEntryTime: parseEntryTime(get('swimEntryTime')),
+      source: 'table',
+    });
+  });
+  return { athletes, warnings };
+}

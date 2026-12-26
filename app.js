@@ -5,7 +5,7 @@ import {
   createRace, loadRace, groupOf, swimBlocks, ocrBlocks, ocrPairs, moveInOcrOrder, drawOcrOrder, swimUnits, blockHeats, categoryOf, groupResults, groupDisciplines,
   laserRunStartList, lrRuns, lrRunStartList, swimHeats, resultOf, newAthleteId,
 } from './src/race.js';
-import { importPortalEntries, importCardSys } from './src/importers.js';
+import { importPortalEntries, importCardSys, importGenericEntries, parseCsv, GENERIC_TEMPLATE_HEADER, nameKey } from './src/importers.js';
 import { parseTime, formatTime, formatSeconds, statusMark } from './src/time.js';
 import { DISCIPLINES } from './src/config-cpm.js';
 import { mountSettings } from './src/settings-ui.js';
@@ -44,6 +44,12 @@ function message(kind, text, items = []) {
 
 function readSheet(file) {
   return file.arrayBuffer().then((buf) => {
+    if (/\.(csv|txt)$/i.test(file.name)) {
+      // CSV z českého Excelu bývá ve windows-1250, jinak UTF-8.
+      let text = new TextDecoder('utf-8').decode(buf);
+      if (text.includes('\uFFFD')) text = new TextDecoder('windows-1250').decode(buf);
+      return parseCsv(text);
+    }
     if (!window.XLSX) throw new Error('Knihovnu pro čtení Excelu se nepodařilo načíst (chybí internet?).');
     const wb = XLSX.read(buf, { type: 'array' });
     return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
@@ -235,26 +241,40 @@ $('#btn-add-athlete').onclick = () => {
   $('#athletes tbody tr input[data-k="lastName"]')?.focus();
 };
 
-$('#file-portal').onchange = async (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
+/** Přidá nebo aktualizuje závodníky z importu (podle reg. čísla, jinak podle jména a roku narození). */
+function mergeAthletes(athletes) {
+  let added = 0;
+  let updated = 0;
+  const key = (a) => `${nameKey(`${a.firstName} ${a.lastName}`)}|${birthYear(a)}`;
+  for (const a of athletes) {
+    const existing = race.athletes.find((x) => (a.regNumber && x.regNumber === a.regNumber) || (!a.regNumber && key(x) === key(a)));
+    if (existing) { Object.assign(existing, a, { id: existing.id }); updated += 1; } else { race.athletes.push(a); added += 1; }
+  }
+  persist();
+  renderAthletes();
+  return `${added} nových${updated ? `, ${updated} aktualizováno` : ''}`;
+}
+
+async function importEntries(file, importer, label) {
   if (!file) return;
   try {
-    const rows = await readSheet(file);
-    const { athletes, warnings } = importPortalEntries(rows, race.config);
-    let added = 0;
-    let updated = 0;
-    for (const a of athletes) {
-      const existing = race.athletes.find((x) => x.regNumber && x.regNumber === a.regNumber);
-      if (existing) { Object.assign(existing, a, { id: existing.id }); updated += 1; } else { race.athletes.push(a); added += 1; }
-    }
-    persist();
-    renderAthletes();
-    message(warnings.length ? 'warn' : 'ok',
-      `Načteno z portálu: ${added} nových${updated ? `, ${updated} aktualizováno` : ''}.`, warnings);
+    const { athletes, warnings } = importer(await readSheet(file), race.config);
+    message(warnings.length ? 'warn' : 'ok', `Načteno ${label}: ${mergeAthletes(athletes)}.`, warnings);
   } catch (err) {
     message('err', `Import přihlášek se nepovedl: ${err.message}`);
   }
+}
+
+$('#file-portal').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; importEntries(f, importPortalEntries, 'z portálu'); };
+$('#file-generic').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; importEntries(f, importGenericEntries, 'z tabulky'); };
+$('#btn-template').onclick = () => {
+  const sample = ['Nováková', 'Eva', '', '2011-05-01', 'Ž', 'U15', 'TJ Příklad', '1:15.00'];
+  const csv = '\uFEFF' + [GENERIC_TEMPLATE_HEADER, sample].map((r) => r.join(';')).join('\r\n') + '\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'prihlasky-vzor.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
 };
 
 // ---------- startovka plavání ----------
