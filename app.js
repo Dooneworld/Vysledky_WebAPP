@@ -404,6 +404,35 @@ const ENTRY_COLS = {
   laserRun: [['laserRun', 'LR čas', 'time'], ['pen:laserRun', 'Pen.', 'small']],
 };
 
+let entryOrder = 'name';
+
+/** Pořadí a označení startu pro zadávání podle startovky: Map id -> { i, label }. */
+function startOrder(kind) {
+  const map = new Map();
+  let i = 0;
+  if (kind === 'ocr') {
+    for (const b of ocrBlocks(race)) {
+      for (const p of ocrPairs(race, b)) {
+        if (p.a) map.set(p.a.id, { i: i++, label: `${b.no}/${p.no}A` });
+        if (p.b) map.set(p.b.id, { i: i++, label: `${b.no}/${p.no}B` });
+      }
+    }
+  } else if (kind === 'swim') {
+    let heat = 0;
+    for (const b of swimBlocks(race)) {
+      for (const h of blockHeats(race, b)) {
+        heat += 1;
+        for (const { athlete, lane } of h.lanes) map.set(athlete.id, { i: i++, label: `R${heat}/${lane}` });
+      }
+    }
+  } else if (kind === 'laserRun') {
+    for (const run of lrRuns(race)) {
+      for (const r of lrRunStartList(race, run)) map.set(r.id, { i: i++, label: `${run.no}/č.${r.startNo}` });
+    }
+  }
+  return map;
+}
+
 function renderEntry() {
   const groups = groupsWithAthletes();
   const sel = $('#entry-group');
@@ -419,8 +448,13 @@ function renderEntry() {
   }).join('');
   const group = groups.find((g) => g.id === entryGroupId);
   const discs = groupDisciplines(race, group);
+  const orders = [['name', 'podle jména'], ...[['ocr', 'podle startovky OCR'], ['swim', 'podle rozplaveb'], ['laserRun', 'podle startu laser-runu']].filter(([d]) => discs.includes(d))];
+  if (!orders.some(([k]) => k === entryOrder)) entryOrder = 'name';
+  $('#entry-order').innerHTML = `Řadit: ${orders.map(([k, l]) => `<button type="button" class="link${k === entryOrder ? ' active' : ''}" data-order="${k}">${l}</button>`).join(' · ')}`;
+  const so = entryOrder === 'name' ? null : startOrder(entryOrder);
   const rows = race.athletes.filter((a) => groupOf(race, a)?.id === group.id).sort(byName);
-  const head = `<tr><th>Příjmení a jméno</th><th>Kat.</th><th>Oddíl</th>${discs.map((d) =>
+  if (so) rows.sort((a, b) => (so.get(a.id)?.i ?? 1e9) - (so.get(b.id)?.i ?? 1e9));
+  const head = `<tr>${so ? '<th>Start</th>' : ''}<th>Příjmení a jméno</th><th>Kat.</th><th>Oddíl</th>${discs.map((d) =>
     ENTRY_COLS[d].map(([, l]) => `<th class="num">${l}</th>`).join('') + (d === 'fencing' ? '' : `<th class="num">${DISCIPLINES[d]} b</th>`)).join('')
   }<th class="num">Celkem</th><th class="num">Poř.</th><th class="num">Handicap</th></tr>`;
   const body = rows.map((a) => {
@@ -431,7 +465,7 @@ function renderEntry() {
       if (key.startsWith('pen:')) return r.penalties?.[key.slice(4)] ?? '';
       return r[key] ?? '';
     };
-    return `<tr data-id="${esc(a.id)}"><td>${esc(athleteName(a))}</td><td>${esc(a.category)}</td><td>${esc(a.clubShort)}</td>${
+    return `<tr data-id="${esc(a.id)}">${so ? `<td class="muted">${esc(so.get(a.id)?.label ?? '')}</td>` : ''}<td>${esc(athleteName(a))}</td><td>${esc(a.category)}</td><td>${esc(a.clubShort)}</td>${
       discs.map((d) => ENTRY_COLS[d].map(([key, , cls]) =>
         `<td><input class="${cls}" data-key="${key}" value="${esc(val(key))}"></td>`).join('') + (d === 'fencing' ? '' : `<td class="num" data-f="pts-${d}"></td>`)).join('')
     }<td class="num total" data-f="total"></td><td class="num" data-f="place"></td><td class="num" data-f="hc"></td></tr>`;
@@ -456,6 +490,11 @@ function refreshEntryNumbers() {
     tr.classList.toggle('tie', r.tie);
   }
 }
+
+$('#entry-order').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-order]');
+  if (b) { entryOrder = b.dataset.order; renderEntry(); }
+});
 
 $('#entry-group').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-group]');

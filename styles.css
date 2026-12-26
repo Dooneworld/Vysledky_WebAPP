@@ -149,3 +149,5 @@ table.settings input.time { width: 110px; min-width: 0; }
 .team-group summary { cursor: pointer; font-weight: 600; }
 .team-group table { margin: 8px 0; }
 #teams-edit { margin-bottom: 16px; }
+.entry-order { margin: 6px 0; }
+.entry-order .link.active { font-weight: 700; text-decoration: underline; }
