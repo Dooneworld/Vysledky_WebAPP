@@ -143,3 +143,9 @@ table.settings .checks label { display: inline-flex; gap: 4px; align-items: cent
 .nowrap { white-space: nowrap; }
 #tab-nastaveni textarea { width: 100%; max-width: 760px; font: inherit; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
 table.settings input.time { width: 110px; min-width: 0; }
+
+/* Družstva */
+.team-group { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+.team-group summary { cursor: pointer; font-weight: 600; }
+.team-group table { margin: 8px 0; }
+#teams-edit { margin-bottom: 16px; }

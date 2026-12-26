@@ -9,6 +9,7 @@ import { importPortalEntries, importCardSys, importGenericEntries, parseCsv, GEN
 import { parseTime, formatTime, formatSeconds, statusMark } from './src/time.js';
 import { DISCIPLINES } from './src/config-cpm.js';
 import { mountSettings } from './src/settings-ui.js';
+import { mountTeams } from './src/teams-ui.js';
 
 const STORAGE_KEY = 'cpm-vysledky:zavod';
 let race = restore() ?? createRace();
@@ -87,8 +88,13 @@ const groupsWithAthletes = () => race.config.groups.filter((g) => race.athletes.
 
 const renderSettings = mountSettings(document.getElementById('tab-nastaveni'), { getRace: () => race, persist });
 
+const renderTeams = mountTeams(document.getElementById('tab-druzstva'), {
+  getRace: () => race, persist, printHeader, printFooter, athleteName, groupsWithAthletes,
+});
+
 const renderers = {
   zavod: renderInfo,
+  druzstva: renderTeams,
   nastaveni: renderSettings,
   zavodnici: renderAthletes,
   ocr: renderOcr,

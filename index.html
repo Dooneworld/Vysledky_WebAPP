@@ -18,7 +18,9 @@
       "./src/time.js": "./src/time.js?v=5",
       "./src/config-cpm.js": "./src/config-cpm.js?v=5",
       "./src/templates.js": "./src/templates.js?v=5",
-      "./src/settings-ui.js": "./src/settings-ui.js?v=5"
+      "./src/settings-ui.js": "./src/settings-ui.js?v=5",
+      "./src/teams.js": "./src/teams.js?v=5",
+      "./src/teams-ui.js": "./src/teams-ui.js?v=5"
     }
   }
   </script>
@@ -47,6 +49,7 @@
     <button data-tab="laserrun">Startovka laser-runu</button>
     <button data-tab="discipliny">Výsledky disciplín</button>
     <button data-tab="listina">Výsledková listina</button>
+    <button data-tab="druzstva">Družstva</button>
   </nav>
 
   <div id="messages" class="no-print" aria-live="polite"></div>
@@ -146,6 +149,15 @@
         <div class="actions"><button type="button" data-print>Tisk</button></div>
       </div>
       <div id="results-list"></div>
+    </section>
+    <!-- Družstva -->
+    <section id="tab-druzstva" class="tab">
+      <div class="section-head no-print">
+        <h2>Soutěž družstev</h2>
+        <div class="actions"><button type="button" data-print>Tisk</button></div>
+      </div>
+      <div id="teams-edit" class="no-print"></div>
+      <div id="teams-list"></div>
     </section>
   </main>
 </body>

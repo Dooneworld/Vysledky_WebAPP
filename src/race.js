@@ -23,6 +23,8 @@ export function createRace() {
     ocrPlan: { blockOf: {}, start: {}, order: {} },
     // Rozběhy laser-runu: které výsledkové skupiny běží spolu a čas startu rozběhu.
     lrPlan: { runOf: {}, start: {} },
+    // Družstva: [{ id, groupId, name, members: [id závodníka] }]
+    teams: [],
     athletes: [],
     results: {},
   };
@@ -43,6 +45,7 @@ export function loadRace(data) {
     swimPlan: { ...base.swimPlan, ...data.swimPlan },
     ocrPlan: { ...base.ocrPlan, ...data.ocrPlan, order: { ...data.ocrPlan?.order } },
     lrPlan: { ...base.lrPlan, ...data.lrPlan },
+    teams: Array.isArray(data.teams) ? data.teams : [],
   };
 }
 
