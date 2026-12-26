@@ -10,6 +10,7 @@ import { parseTime, formatTime, formatSeconds, statusMark } from './src/time.js'
 import { DISCIPLINES } from './src/config-cpm.js';
 import { mountSettings } from './src/settings-ui.js';
 import { mountTeams } from './src/teams-ui.js';
+import { exportSheets, sheetsToCsv } from './src/export.js';
 
 const STORAGE_KEY = 'cpm-vysledky:zavod';
 let race = restore() ?? createRace();
@@ -622,6 +623,29 @@ $('#disc-switch').addEventListener('click', (e) => {
   const b = e.target.closest('[data-disc]');
   if (b) { disciplineSel = b.dataset.disc; renderDisciplines(); }
 });
+
+// ---------- export ----------
+
+function safeFileName() {
+  return (race.info.name || 'zavod').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').slice(0, 60);
+}
+
+$('#btn-export').onclick = () => {
+  const sheets = exportSheets(race);
+  if (window.XLSX) {
+    const wb = XLSX.utils.book_new();
+    for (const sh of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sh.rows), sh.name.slice(0, 31));
+    XLSX.writeFile(wb, `${safeFileName()}-vysledky.xlsx`);
+    return;
+  }
+  // Bez knihovny Excelu (offline) aspoň CSV, které Excel otevře.
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([sheetsToCsv(sheets)], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${safeFileName()}-vysledky.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  message('warn', 'Knihovna pro Excel není načtená (chybí internet?), výsledky jsou uložené jako CSV.');
+};
 
 // ---------- start ----------
 
