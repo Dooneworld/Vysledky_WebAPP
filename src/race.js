@@ -4,6 +4,7 @@
 import { DISCIPLINES } from './config-cpm.js';
 import { cpmConfig } from './templates.js';
 import { scoreAthlete, handicaps, rank } from './scoring.js';
+import { parseTime } from './time.js';
 
 export const FILE_VERSION = 1;
 
@@ -226,6 +227,28 @@ export function groupResults(race, group) {
 function hasAnyResult(res) {
   const filled = (v) => v !== undefined && v !== null && String(v).trim() !== '';
   return ['ocr', 'swim', 'laserRun'].some((d) => filled(res[d])) || filled(res.fencing?.points);
+}
+
+/**
+ * Výsledky jedné disciplíny ve skupině: pořadí podle bodů disciplíny.
+ * Kdo disciplínu nezávodil (prázdné, DNS…), je na konci bez pořadí.
+ * U laser-runu navíc finish = handicap + čas (pořadí doběhu, v setinách).
+ */
+export function disciplineResults(race, group, d) {
+  const rows = groupResults(race, group).filter((r) => r.started);
+  const done = [];
+  const rest = [];
+  for (const r of rows) {
+    const raw = d === 'fencing' ? r.result.fencing?.points : r.result[d];
+    const has = raw !== undefined && raw !== null && String(raw).trim() !== '' && !r.status[d];
+    const entry = { ...r, total: r.points[d] ?? 0, groupTotal: r.total, groupPlace: r.place };
+    if (d === 'laserRun' && has) {
+      const t = parseTime(r.result.laserRun);
+      entry.finish = t === null ? null : t + Math.round((r.handicap ?? 0) * 100);
+    }
+    (has ? done : rest).push(entry);
+  }
+  return [...rank(done), ...rest.map((r) => ({ ...r, place: null, tie: false }))];
 }
 
 /** Handicapová startovka laser-runu: seřazeno podle startu, pak podle bodů. */

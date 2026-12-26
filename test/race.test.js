@@ -118,3 +118,20 @@ test('laser-run: rozběhy podle trati, startovní čísla a časy startu', async
   assert.equal(groupOf(race, { sex: 'F', category: 'U15' }).id, 'MIX');
   assert.equal(groupOf(race, { sex: 'M', category: 'U15' }).id, 'MIX');
 });
+
+test('výsledky disciplíny: pořadí podle bodů disciplíny, nezávodící na konci, doběh LR', async () => {
+  const { disciplineResults } = await import('../src/race.js');
+  const race = createRace();
+  race.athletes = [{ id: 'a', sex: 'M', category: 'U15' }, { id: 'b', sex: 'M', category: 'U15' }, { id: 'c', sex: 'M', category: 'U15' }];
+  race.results = {
+    a: { ocr: '40.00', swim: '1:10.00', laserRun: '7:40.00', penalties: {} },
+    b: { ocr: '30.00', swim: '1:20.00', laserRun: '7:30.00', penalties: {} },
+    c: { ocr: 'DNS', swim: '1:15.00', penalties: {} },
+  };
+  const g = race.config.groups.find((x) => x.id === 'U15-M');
+  assert.deepEqual(disciplineResults(race, g, 'ocr').map((r) => [r.id, r.place]), [['b', 1], ['a', 2], ['c', null]]);
+  const lr = disciplineResults(race, g, 'laserRun');
+  assert.deepEqual(lr.map((r) => [r.id, r.place]), [['b', 1], ['a', 2], ['c', null]]);
+  const a = lr.find((r) => r.id === 'a');
+  assert.equal(a.finish, 46000 + a.handicap * 100);
+});

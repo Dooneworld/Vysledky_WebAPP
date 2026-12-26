@@ -3,7 +3,7 @@
 
 import {
   createRace, loadRace, groupOf, swimBlocks, ocrBlocks, ocrPairs, moveInOcrOrder, drawOcrOrder, swimUnits, blockHeats, categoryOf, groupResults, groupDisciplines,
-  laserRunStartList, lrRuns, lrRunStartList, swimHeats, resultOf, newAthleteId,
+  laserRunStartList, disciplineResults, lrRuns, lrRunStartList, swimHeats, resultOf, newAthleteId,
 } from './src/race.js';
 import { importPortalEntries, importCardSys, importGenericEntries, parseCsv, GENERIC_TEMPLATE_HEADER, nameKey } from './src/importers.js';
 import { parseTime, formatTime, formatSeconds, statusMark } from './src/time.js';
@@ -95,6 +95,7 @@ const renderers = {
   plavani: renderSwim,
   vysledky: renderEntry,
   laserrun: renderLaserRun,
+  discipliny: renderDisciplines,
   listina: renderResults,
 };
 let activeTab = 'zavod';
@@ -579,6 +580,42 @@ function renderResults() {
       ${printFooter()}</div>`;
   }).join('');
 }
+
+// ---------- výsledky disciplín ----------
+
+let disciplineSel = 'ocr';
+
+function renderDisciplines() {
+  const groups = groupsWithAthletes();
+  const used = Object.keys(DISCIPLINES).filter((d) => groups.some((g) => groupDisciplines(race, g).includes(d)));
+  if (!used.length) { $('#disc-switch').innerHTML = ''; $('#disc-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>'; return; }
+  if (!used.includes(disciplineSel)) disciplineSel = used[0];
+  $('#disc-switch').innerHTML = used.map((d) => `<button type="button" data-disc="${d}" class="${d === disciplineSel ? 'active' : ''}">${DISCIPLINES[d]}</button>`).join('');
+  const d = disciplineSel;
+  const isLR = d === 'laserRun';
+  $('#disc-list').innerHTML = groups.filter((g) => groupDisciplines(race, g).includes(d)).map((g) => {
+    const rows = disciplineResults(race, g, d);
+    const perfHead = d === 'fencing' ? '<th class="num">V/D</th>' : '<th class="num">Čas</th>';
+    const body = rows.map((r) => {
+      const res = r.result;
+      const perf = d === 'fencing' ? esc(res.fencing?.result ?? '')
+        : esc(statusMark(res[d]) ?? (parseTime(res[d]) === null ? '' : formatTime(parseTime(res[d]))));
+      const pen = res.penalties?.[d] ? `−${res.penalties[d]}` : '';
+      const pts = r.status[d] ?? (r.place === null ? '' : r.total);
+      return `<tr class="${r.tie ? 'tie' : ''}"><td class="num">${r.place ? `${r.place}.` : ''}</td><td>${esc(athleteName(r.athlete))}</td><td>${esc(birthYear(r.athlete))}</td><td>${esc(r.athlete.category)}</td><td>${esc(r.athlete.clubShort)}</td><td class="num">${perf}</td><td class="num">${pen}</td><td class="num total">${pts}</td>${
+        isLR ? `<td class="num">${r.finish == null ? '' : formatTime(r.finish)}</td><td class="num">${r.groupPlace ? `${r.groupPlace}.` : ''}</td>` : ''}</tr>`;
+    }).join('');
+    return `<div class="print-block">${printHeader(`Výsledky ${DISCIPLINES[d]} – ${g.title}`)}
+      <div class="table-wrap"><table class="grid"><thead><tr><th class="num">Poř.</th><th>Příjmení a jméno</th><th>Roč.</th><th>Kat.</th><th>Oddíl</th>${perfHead}<th class="num">Pen.</th><th class="num">Body</th>${
+        isLR ? '<th class="num">Handicap + čas</th><th class="num">Celkové poř.</th>' : ''}</tr></thead><tbody>${body}</tbody></table></div>
+      ${printFooter()}</div>`;
+  }).join('');
+}
+
+$('#disc-switch').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-disc]');
+  if (b) { disciplineSel = b.dataset.disc; renderDisciplines(); }
+});
 
 // ---------- start ----------
 
