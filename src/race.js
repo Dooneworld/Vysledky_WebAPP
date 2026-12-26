@@ -26,6 +26,8 @@ export function createRace() {
     // Starty OCR: které kategorie běží ve stejném bloku a čas startu bloku.
     // order: ruční pořadí nebo los v kategorii ({ 'U17|F': [id, ...] }).
     ocrPlan: { blockOf: {}, start: {}, order: {} },
+    // Rozběhy laser-runu: které výsledkové skupiny běží spolu a čas startu rozběhu.
+    lrPlan: { runOf: {}, start: {} },
     athletes: [],
     results: {},
   };
@@ -45,6 +47,7 @@ export function loadRace(data) {
     results: data.results ?? {},
     swimPlan: { ...base.swimPlan, ...data.swimPlan },
     ocrPlan: { ...base.ocrPlan, ...data.ocrPlan, order: { ...data.ocrPlan?.order } },
+    lrPlan: { ...base.lrPlan, ...data.lrPlan },
   };
 }
 
@@ -54,14 +57,19 @@ export function loadRace(data) {
  */
 export function swimUnits(race) {
   const units = [];
+  const seen = new Set();
   race.config.groups.forEach((g, gi) => {
     for (const code of g.categories) {
-      if (!race.athletes.some((a) => a.category === code && a.sex === g.sex)) continue;
-      const cat = categoryOf(race, code);
-      units.push({
-        id: `${code}|${g.sex}`, category: code, sex: g.sex, groupIndex: gi,
-        title: `${cat?.label ?? code} – ${g.sex === 'F' ? 'ženy' : 'muži'}`,
-      });
+      for (const sex of groupSexes(g)) {
+        const id = `${code}|${sex}`;
+        if (seen.has(id) || !race.athletes.some((a) => a.category === code && a.sex === sex)) continue;
+        seen.add(id);
+        const cat = categoryOf(race, code);
+        units.push({
+          id, category: code, sex, groupIndex: gi,
+          title: `${cat?.label ?? code} – ${sex === 'F' ? 'ženy' : 'muži'}`,
+        });
+      }
     }
   });
   return units;
@@ -168,8 +176,13 @@ export function drawOcrOrder(race, block, random = Math.random) {
   }
 }
 
+/** Pohlaví ve výsledkové skupině: 'F', 'M', nebo 'X' = společná skupina žen a mužů (MIX). */
+export function groupSexes(group) {
+  return group.sex === 'X' ? ['F', 'M'] : [group.sex];
+}
+
 export function groupOf(race, athlete) {
-  return race.config.groups.find((g) => g.sex === athlete.sex && g.categories.includes(athlete.category)) ?? null;
+  return race.config.groups.find((g) => groupSexes(g).includes(athlete.sex) && g.categories.includes(athlete.category)) ?? null;
 }
 
 export function categoryOf(race, code) {
@@ -225,6 +238,57 @@ export function laserRunStartList(race, group) {
   return groupResults(race, group)
     .filter((r) => r.started && !race.results[r.id]?.excluded)
     .sort((a, b) => a.handicap - b.handicap || b.pointsBeforeLR - a.pointsBeforeLR);
+}
+
+/**
+ * Rozběhy laser-runu. Výchozí: skupiny se stejnou tabulkou laser-runu (stejná trať)
+ * běží v jednom rozběhu, jako v sešitu (J + Open + U19 ženy i muži, pak U17, pak U15).
+ * Vrací [{ no, groups, start }] jen se skupinami, ve kterých někdo je.
+ */
+export function lrRuns(race) {
+  const groups = race.config.groups.filter((g) => race.athletes.some((a) => groupOf(race, a)?.id === g.id));
+  const tables = [];
+  const map = new Map();
+  for (const g of groups) {
+    const table = categoryOf(race, g.categories[0])?.laserRun ?? '';
+    if (!tables.includes(table)) tables.push(table);
+    const no = Number(race.lrPlan?.runOf?.[g.id]) || tables.indexOf(table) + 1;
+    if (!map.has(no)) map.set(no, { no, groups: [], start: race.lrPlan?.start?.[no] ?? '' });
+    map.get(no).groups.push(g);
+  }
+  return [...map.values()].sort((a, b) => a.no - b.no);
+}
+
+/**
+ * Startovka jednoho rozběhu: všichni ze skupin rozběhu seřazení podle handicapu.
+ * Startovní čísla jdou po skupinách v pořadí podle průběžného pořadí (jako v sešitu).
+ * clock = čas startu závodníka (hh:mm:ss), pokud je zadán čas startu rozběhu.
+ */
+export function lrRunStartList(race, run) {
+  let no = 0;
+  const all = [];
+  for (const g of run.groups) {
+    for (const r of laserRunStartList(race, g)) {
+      no += 1;
+      all.push({ ...r, group: g, startNo: no });
+    }
+  }
+  const base = parseClock(run.start);
+  return all
+    .sort((a, b) => a.handicap - b.handicap || b.pointsBeforeLR - a.pointsBeforeLR)
+    .map((r) => ({ ...r, clock: base === null ? '' : formatClock(base + r.handicap) }));
+}
+
+/** "15:00" nebo "15:00:30" -> sekundy od půlnoci, jinak null. */
+export function parseClock(text) {
+  const m = /^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?$/.exec(String(text ?? '').trim());
+  if (!m) return null;
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
+}
+
+export function formatClock(sec) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${Math.floor(sec / 3600) % 24}:${p(Math.floor(sec / 60) % 60)}:${p(sec % 60)}`;
 }
 
 /**

@@ -106,7 +106,7 @@ table.grid { border-collapse: collapse; width: 100%; }
 .group-switch button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .group-switch .count { opacity: .75; font-size: 12px; margin-left: 4px; }
 .info-grid input::placeholder { color: var(--muted); opacity: .6; font-style: italic; }
-#swim-plan, #ocr-plan { margin-bottom: 16px; max-width: 520px; }
+#swim-plan, #ocr-plan, #lr-plan { margin-bottom: 16px; max-width: 520px; }
 #swim-plan .table-wrap, table.plan { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .block-start { text-align: center; font-weight: 600; margin-bottom: 4px; }
 .block-start input { width: 80px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; text-align: center; }

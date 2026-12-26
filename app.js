@@ -3,7 +3,7 @@
 
 import {
   createRace, loadRace, groupOf, swimBlocks, ocrBlocks, ocrPairs, moveInOcrOrder, drawOcrOrder, swimUnits, blockHeats, categoryOf, groupResults, groupDisciplines,
-  laserRunStartList, swimHeats, resultOf, newAthleteId,
+  laserRunStartList, lrRuns, lrRunStartList, swimHeats, resultOf, newAthleteId,
 } from './src/race.js';
 import { importPortalEntries, importCardSys } from './src/importers.js';
 import { parseTime, formatTime, formatSeconds, statusMark } from './src/time.js';
@@ -486,18 +486,42 @@ $('#file-cardsys').onchange = async (e) => {
 // ---------- startovka laser-runu ----------
 
 function renderLaserRun() {
-  const groups = groupsWithAthletes();
-  if (!groups.length) { $('#lr-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>'; return; }
-  $('#lr-list').innerHTML = groups.map((g) => {
-    const list = laserRunStartList(race, g);
-    const cat = categoryOf(race, g.categories[0]);
-    return `<div class="print-block">${printHeader(`Startovní listina laser-run – ${g.title}${cat?.lrDistance ? ` (${cat.lrDistance})` : ''}`)}
-      <table class="grid"><thead><tr><th class="num">Č.</th><th>Příjmení a jméno</th><th>Kat.</th><th>Oddíl</th><th class="num">Body před LR</th><th class="num">Start</th></tr></thead><tbody>${
-        list.map((r, i) => `<tr><td class="num">${i + 1}</td><td>${esc(athleteName(r.athlete))}</td><td>${esc(r.athlete.category)}</td><td>${esc(r.athlete.clubShort)}</td><td class="num">${r.pointsBeforeLR}</td><td class="num">+${formatSeconds(r.handicap)}</td></tr>`).join('')
+  const runs = lrRuns(race);
+  if (!runs.length) { $('#lr-plan').innerHTML = ''; $('#lr-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>'; return; }
+  const groups = runs.flatMap((r) => r.groups);
+  const maxNo = Math.max(groups.length, ...runs.map((r) => r.no));
+  $('#lr-plan').innerHTML = `<table class="grid plan"><thead><tr><th>Skupina</th><th>Trať</th><th>Běží v rozběhu</th></tr></thead><tbody>${
+    groups.map((g) => {
+      const no = runs.find((r) => r.groups.includes(g)).no;
+      return `<tr><td>${esc(g.title)}</td><td>${esc(categoryOf(race, g.categories[0])?.lrDistance ?? '')}</td><td><select data-run-of="${esc(g.id)}">${
+        Array.from({ length: maxNo }, (_, i) => `<option value="${i + 1}"${i + 1 === no ? ' selected' : ''}>${i + 1}. rozběh</option>`).join('')
+      }</select></td></tr>`;
+    }).join('')
+  }</tbody></table>
+  <p class="muted">Skupiny ve stejném rozběhu startují společně (MIX), handicap se ale počítá v každé skupině zvlášť
+    od jejího vedoucího. Ztráta 1 bodu = ${race.config.handicap.secondsPerPoint} s, nejvýše ${race.config.handicap.maxHandicap} s.</p>`;
+
+  $('#lr-list').innerHTML = runs.map((run) => {
+    const list = lrRunStartList(race, run);
+    const mixed = run.groups.length > 1;
+    const dist = [...new Set(run.groups.map((g) => categoryOf(race, g.categories[0])?.lrDistance).filter(Boolean))].join(', ');
+    const title = `${run.no}. rozběh – ${run.groups.map((g) => g.title).join(' + ')}${dist ? ` (${dist})` : ''}`;
+    return `<div class="print-block">${printHeader(`Startovní listina laser-run – ${title}`)}
+      <div class="block-start">Start rozběhu: <input class="time no-print" data-run-start="${run.no}" value="${esc(run.start)}" placeholder="hh:mm"><span class="print-only">${esc(run.start || '______')}</span></div>
+      <table class="grid"><thead><tr><th class="num">St. č.</th><th>Příjmení a jméno</th><th>Kat.</th>${mixed ? '<th>Skupina</th>' : ''}<th>Oddíl</th><th class="num">Body před LR</th><th class="num">Handicap</th><th class="num">Čas startu</th></tr></thead><tbody>${
+        list.map((r) => `<tr><td class="num">${r.startNo}</td><td>${esc(athleteName(r.athlete))}</td><td>${esc(r.athlete.category)}</td>${mixed ? `<td>${esc(r.group.title)}</td>` : ''}<td>${esc(r.athlete.clubShort)}</td><td class="num">${r.pointsBeforeLR}</td><td class="num">+${formatSeconds(r.handicap)}</td><td class="num">${esc(r.clock)}</td></tr>`).join('')
       }</tbody></table>
-      <p class="muted">Ztráta 1 bodu = 1 s, nejvýše ${race.config.handicap.maxHandicap} s.</p>${printFooter()}</div>`;
+      ${printFooter()}</div>`;
   }).join('');
 }
+
+$('#tab-laserrun').addEventListener('change', (e) => {
+  const g = e.target.dataset.runOf;
+  const st = e.target.dataset.runStart;
+  if (g) race.lrPlan.runOf[g] = Number(e.target.value);
+  if (st) race.lrPlan.start[st] = e.target.value.trim();
+  if (g || st) { persist(); renderLaserRun(); }
+});
 
 // ---------- výsledková listina ----------
 

@@ -94,3 +94,27 @@ test('OCR: výchozí bloky, dvojice v kategorii, ruční pořadí a los', async 
   const old = loadRace({ athletes: [], results: {} });
   assert.deepEqual(old.ocrPlan.order, {});
 });
+
+test('laser-run: rozběhy podle trati, startovní čísla a časy startu', async () => {
+  const { lrRuns, lrRunStartList, groupOf } = await import('../src/race.js');
+  const race = createRace();
+  race.athletes = [
+    { id: 'jm', sex: 'M', category: 'J' }, { id: 'uf', sex: 'F', category: 'U19' },
+    { id: 'uf2', sex: 'F', category: 'U19' }, { id: 'u17', sex: 'M', category: 'U17' },
+  ];
+  race.results = {
+    jm: { ocr: '30.00', penalties: {} }, uf: { ocr: '30.00', penalties: {} },
+    uf2: { ocr: '32.00', penalties: {} }, u17: { ocr: '30.00', penalties: {} },
+  };
+  const runs = lrRuns(race);
+  assert.deepEqual(runs.map((r) => [r.no, r.groups.map((g) => g.id)]), [[1, ['J-M', 'U19-F']], [2, ['U17-M']]]);
+  race.lrPlan.start[1] = '15:00';
+  const list = lrRunStartList(race, lrRuns(race)[0]);
+  assert.deepEqual(list.map((r) => [r.id, r.startNo, r.handicap, r.clock]),
+    [['jm', 1, 0, '15:00:00'], ['uf', 2, 0, '15:00:00'], ['uf2', 3, 6, '15:00:06']]);
+  // MIX skupina žen a mužů
+  race.config.groups.push({ id: 'MIX', title: 'MIX', categories: ['U15'], sex: 'X' });
+  race.config.groups = race.config.groups.filter((g) => !g.id.startsWith('U15-'));
+  assert.equal(groupOf(race, { sex: 'F', category: 'U15' }).id, 'MIX');
+  assert.equal(groupOf(race, { sex: 'M', category: 'U15' }).id, 'MIX');
+});
