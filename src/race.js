@@ -1,7 +1,8 @@
 // Model závodu: co se ukládá do souboru závodu a výpočty nad ním
 // (výsledky skupin, handicapové starty, rozplavby). Bez závislosti na prohlížeči.
 
-import { RULES, CATEGORIES, RESULT_GROUPS, HANDICAP, CLUB_ABBREVIATIONS, DISCIPLINES } from './config-cpm.js';
+import { DISCIPLINES } from './config-cpm.js';
+import { cpmConfig } from './templates.js';
 import { scoreAthlete, handicaps, rank } from './scoring.js';
 
 export const FILE_VERSION = 1;
@@ -13,14 +14,7 @@ export function createRace() {
       name: '', subtitle: '', date: '', organizer: '',
       director: '', referee: '', delegate: '',
     },
-    config: structuredClone({
-      rules: RULES,
-      categories: CATEGORIES,
-      groups: RESULT_GROUPS,
-      handicap: HANDICAP,
-      clubAbbreviations: CLUB_ABBREVIATIONS,
-      swimLanes: 6,
-    }),
+    config: cpmConfig(),
     // Rozplavby: které skupiny plavou spolu (číslo bloku) a čas startu bloku.
     swimPlan: { blockOf: {}, start: {} },
     // Starty OCR: které kategorie běží ve stejném bloku a čas startu bloku.
@@ -189,9 +183,10 @@ export function categoryOf(race, code) {
   return race.config.categories.find((c) => c.code === code) ?? null;
 }
 
+/** Bodové tabulky kategorie. Kategorie může mít vlastní tabulku OCR a plavání (cat.ocr, cat.swim). */
 export function rulesFor(race, cat) {
   const r = race.config.rules;
-  return { ocr: r.ocr, swim: r.swim, laserRun: r[cat.laserRun] };
+  return { ocr: r[cat.ocr ?? 'ocr'] ?? r.ocr, swim: r[cat.swim ?? 'swim'] ?? r.swim, laserRun: r[cat.laserRun] };
 }
 
 export function resultOf(race, id) {

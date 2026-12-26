@@ -8,6 +8,7 @@ import {
 import { importPortalEntries, importCardSys } from './src/importers.js';
 import { parseTime, formatTime, formatSeconds, statusMark } from './src/time.js';
 import { DISCIPLINES } from './src/config-cpm.js';
+import { mountSettings } from './src/settings-ui.js';
 
 const STORAGE_KEY = 'cpm-vysledky:zavod';
 let race = restore() ?? createRace();
@@ -78,8 +79,11 @@ const groupsWithAthletes = () => race.config.groups.filter((g) => race.athletes.
 
 // ---------- záložky ----------
 
+const renderSettings = mountSettings(document.getElementById('tab-nastaveni'), { getRace: () => race, persist });
+
 const renderers = {
   zavod: renderInfo,
+  nastaveni: renderSettings,
   zavodnici: renderAthletes,
   ocr: renderOcr,
   plavani: renderSwim,

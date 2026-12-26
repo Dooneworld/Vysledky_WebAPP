@@ -16,7 +16,9 @@
       "./src/scoring.js": "./src/scoring.js?v=5",
       "./src/importers.js": "./src/importers.js?v=5",
       "./src/time.js": "./src/time.js?v=5",
-      "./src/config-cpm.js": "./src/config-cpm.js?v=5"
+      "./src/config-cpm.js": "./src/config-cpm.js?v=5",
+      "./src/templates.js": "./src/templates.js?v=5",
+      "./src/settings-ui.js": "./src/settings-ui.js?v=5"
     }
   }
   </script>
@@ -37,6 +39,7 @@
 
   <nav class="tabs no-print" id="tabs">
     <button data-tab="zavod" class="active">Závod</button>
+    <button data-tab="nastaveni">Nastavení</button>
     <button data-tab="zavodnici">Závodníci</button>
     <button data-tab="ocr">Startovka OCR</button>
     <button data-tab="plavani">Startovka plavání</button>
@@ -64,6 +67,9 @@
       <p class="muted">Závod se průběžně ukládá v tomto prohlížeči. Pro zálohu nebo předání
         na jiný počítač použijte <em>Uložit soubor závodu</em>.</p>
     </section>
+
+    <!-- Nastavení závodu -->
+    <section id="tab-nastaveni" class="tab"></section>
 
     <!-- Závodníci -->
     <section id="tab-zavodnici" class="tab">

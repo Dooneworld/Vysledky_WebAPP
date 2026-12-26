@@ -132,3 +132,14 @@ table.ocr td[rowspan] { vertical-align: middle; font-weight: 600; }
 .block-start button { margin-left: 12px; font-weight: 400; }
 table.ocr th:nth-child(-n+2), table.ocr td.num { width: 4.5em; }
 table.ocr th:nth-last-child(-n+2) { width: 6em; }
+
+/* Nastavení */
+#tab-nastaveni h3 { margin: 24px 0 8px; }
+#tab-nastaveni .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+table.settings input:not([type=checkbox]), table.settings select { width: 100%; min-width: 80px; }
+table.settings input.short { min-width: 60px; width: 90px; }
+table.settings .checks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+table.settings .checks label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+#tab-nastaveni textarea { width: 100%; max-width: 760px; font: inherit; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
+table.settings input.time { width: 110px; min-width: 0; }
