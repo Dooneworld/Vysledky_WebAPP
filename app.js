@@ -649,6 +649,11 @@ $('#btn-export').onclick = () => {
 
 // ---------- start ----------
 
+// Offline režim: po první návštěvě se aplikace načte i bez internetu.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* nevadí, jen nebude offline */ });
+}
+
 persist();
 let initialTab = 'zavod';
 try { initialTab = sessionStorage.getItem('cpm-vysledky:tab') || 'zavod'; } catch { /* nic */ }

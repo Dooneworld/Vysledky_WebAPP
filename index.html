@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Výsledky ČPM</title>
   <link rel="stylesheet" href="styles.css?v=5">
-  <!-- SheetJS pro čtení souborů Excel (přihlášky, CardSys) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- SheetJS 0.18.5 pro čtení a zápis souborů Excel (přihlášky, CardSys, export), přiložený
+       v aplikaci, aby fungoval i bez internetu (licence Apache 2.0, vendor/xlsx-LICENSE) -->
+  <script src="vendor/xlsx.full.min.js"></script>
   <!-- Verze souborů: při každé změně aplikace zvyšte číslo v=, aby prohlížeče
        nenačítaly starou verzi z mezipaměti (GitHub Pages ji drží až 10 minut). -->
   <script type="importmap">
