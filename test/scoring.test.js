@@ -113,3 +113,45 @@ test('čtení časů', () => {
   assert.equal(parseTime('DNF'), null);
   assert.equal(formatTime(81451), '13:34.51');
 });
+
+const otherTables = fx('tabulky-dalsi.json');
+import { OTHER_RULES } from '../src/config-cpm.js';
+
+for (const name of Object.keys(OTHER_RULES)) {
+  test(`starší bodová tabulka ${name} odpovídá Excelu`, () => {
+    const bad = otherTables[name]
+      .filter(([h, pts]) => pts !== null && timeToPoints(h, OTHER_RULES[name]) !== pts)
+      .map(([h, pts]) => `${formatTime(h)}: Excel ${pts}, jádro ${timeToPoints(h, OTHER_RULES[name])}`);
+    assert.deepEqual(bad.slice(0, 10), [], `${bad.length} rozdílů`);
+  });
+}
+
+test('tabulka body -> sekundy pro handicap odpovídá Excelu (1 b = 1 s)', () => {
+  // Řádky: [desetiny bodu, setiny sekundy]. Excel hledá přibližně (VLOOKUP …;1).
+  const bad = otherTables.handicap.filter(([p10, h]) => h !== p10 * 10 * HANDICAP.secondsPerPoint);
+  assert.deepEqual(bad.slice(0, 10), []);
+  const hc = handicaps([{ id: 'a', pointsBeforeLR: 1000 }, { id: 'b', pointsBeforeLR: 963 }, { id: 'c', pointsBeforeLR: 850 }], HANDICAP);
+  assert.deepEqual([...hc.values()], [0, 37, 90]);
+});
+
+test('body všech závodníků 5. kola sedí s listem VS 5', () => {
+  const vs5 = fx('vs-5kolo.json');
+  const bad = [];
+  vs5.forEach((r, i) => {
+    const cat = CATEGORIES.find((c) => c.code === r.cat);
+    const t = (v, m) => m ?? (v === null ? null : v / 100);
+    const result = {
+      ocr: t(r.ocr, r.ocrMark), swim: t(r.swim, r.swimMark), laserRun: t(r.lr, r.lrMark),
+      fencing: { points: r.fencingPts },
+      penalties: { swim: r.swimPen, fencing: r.fencingPen },
+    };
+    const s = scoreAthlete(result, rulesForCategory(r.cat), cat.disciplines);
+    const exp = { ocr: r.ocrPts, swim: r.swimPts, laserRun: r.lrPts ?? 0 };
+    for (const d of ['ocr', 'swim', 'laserRun']) {
+      if (s.points[d] !== exp[d]) bad.push(`#${i} ${r.cat} ${d}: Excel ${exp[d]}, jádro ${s.points[d]}`);
+    }
+    // Excel u DNF v OCR a DNS v laser-runu nesečetl celkem (#N/A); tam kontrolujeme jen disciplíny.
+    if (r.total !== null && s.total !== r.total) bad.push(`#${i} ${r.cat} celkem: Excel ${r.total}, jádro ${s.total}`);
+  });
+  assert.deepEqual(bad, []);
+});

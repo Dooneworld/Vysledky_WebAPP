@@ -55,6 +55,11 @@ aby uživatelé hned dostali novou verzi.
 | Laser-run U17 | 500 b za 10:30 | 1 b za 1 s |
 | Laser-run U15 | 500 b za 7:40 | 1 b za 1 s |
 | Šerm | body z CardSysu | |
+| Handicap do laser-runu | 1 bod = 1 s | strop 90 s |
+
+Starší tabulky z listu TABULKY, které výsledková listina ČPM 2026 nepoužívá
+(v kódu `OTHER_RULES`, pro klubové závody): plavání U17+U19 352 b za 1:39,00,
+plavání U15 370 b za 20,00 s a staré OCR 340 b za 20,00 s, všechny 1 b za 0,5 s.
 
 ## Testy
 
@@ -63,5 +68,5 @@ npm install
 npm test
 ```
 
-Testy porovnávají jádro s bodovými tabulkami a výsledkovou listinou 6. kola 2026
+Testy porovnávají jádro se všemi bodovými tabulkami a s výsledkovými listinami 5. a 6. kola 2026
 ze sešitu Excel (data v `test/fixtures` obsahují jen čísla, žádná jména).
