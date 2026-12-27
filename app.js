@@ -2,12 +2,15 @@
 // do prohlížeče (localStorage) a na požádání do souboru závodu (JSON).
 
 import {
-  createRace, loadRace, groupOf, swimBlocks, swimUnits, blockHeats, categoryOf, groupResults, groupDisciplines,
-  laserRunStartList, swimHeats, resultOf, newAthleteId,
+  createRace, loadRace, groupOf, swimBlocks, ocrBlocks, ocrPairs, moveInOcrOrder, drawOcrOrder, swimUnits, blockHeats, categoryOf, groupResults, groupDisciplines,
+  laserRunStartList, disciplineResults, lrRuns, lrRunStartList, swimHeats, resultOf, newAthleteId,
 } from './src/race.js';
-import { importPortalEntries, importCardSys } from './src/importers.js';
+import { importPortalEntries, importCardSys, importGenericEntries, parseCsv, GENERIC_TEMPLATE_HEADER, nameKey } from './src/importers.js';
 import { parseTime, formatTime, formatSeconds, statusMark } from './src/time.js';
 import { DISCIPLINES } from './src/config-cpm.js';
+import { mountSettings } from './src/settings-ui.js';
+import { mountTeams } from './src/teams-ui.js';
+import { exportSheets, sheetsToCsv } from './src/export.js';
 
 const STORAGE_KEY = 'cpm-vysledky:zavod';
 let race = restore() ?? createRace();
@@ -43,6 +46,12 @@ function message(kind, text, items = []) {
 
 function readSheet(file) {
   return file.arrayBuffer().then((buf) => {
+    if (/\.(csv|txt)$/i.test(file.name)) {
+      // CSV z českého Excelu bývá ve windows-1250, jinak UTF-8.
+      let text = new TextDecoder('utf-8').decode(buf);
+      if (text.includes('\uFFFD')) text = new TextDecoder('windows-1250').decode(buf);
+      return parseCsv(text);
+    }
     if (!window.XLSX) throw new Error('Knihovnu pro čtení Excelu se nepodařilo načíst (chybí internet?).');
     const wb = XLSX.read(buf, { type: 'array' });
     return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
@@ -78,12 +87,22 @@ const groupsWithAthletes = () => race.config.groups.filter((g) => race.athletes.
 
 // ---------- záložky ----------
 
+const renderSettings = mountSettings(document.getElementById('tab-nastaveni'), { getRace: () => race, persist });
+
+const renderTeams = mountTeams(document.getElementById('tab-druzstva'), {
+  getRace: () => race, persist, printHeader, printFooter, athleteName, groupsWithAthletes,
+});
+
 const renderers = {
   zavod: renderInfo,
+  druzstva: renderTeams,
+  nastaveni: renderSettings,
   zavodnici: renderAthletes,
+  ocr: renderOcr,
   plavani: renderSwim,
   vysledky: renderEntry,
   laserrun: renderLaserRun,
+  discipliny: renderDisciplines,
   listina: renderResults,
 };
 let activeTab = 'zavod';
@@ -230,26 +249,40 @@ $('#btn-add-athlete').onclick = () => {
   $('#athletes tbody tr input[data-k="lastName"]')?.focus();
 };
 
-$('#file-portal').onchange = async (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
+/** Přidá nebo aktualizuje závodníky z importu (podle reg. čísla, jinak podle jména a roku narození). */
+function mergeAthletes(athletes) {
+  let added = 0;
+  let updated = 0;
+  const key = (a) => `${nameKey(`${a.firstName} ${a.lastName}`)}|${birthYear(a)}`;
+  for (const a of athletes) {
+    const existing = race.athletes.find((x) => (a.regNumber && x.regNumber === a.regNumber) || (!a.regNumber && key(x) === key(a)));
+    if (existing) { Object.assign(existing, a, { id: existing.id }); updated += 1; } else { race.athletes.push(a); added += 1; }
+  }
+  persist();
+  renderAthletes();
+  return `${added} nových${updated ? `, ${updated} aktualizováno` : ''}`;
+}
+
+async function importEntries(file, importer, label) {
   if (!file) return;
   try {
-    const rows = await readSheet(file);
-    const { athletes, warnings } = importPortalEntries(rows, race.config);
-    let added = 0;
-    let updated = 0;
-    for (const a of athletes) {
-      const existing = race.athletes.find((x) => x.regNumber && x.regNumber === a.regNumber);
-      if (existing) { Object.assign(existing, a, { id: existing.id }); updated += 1; } else { race.athletes.push(a); added += 1; }
-    }
-    persist();
-    renderAthletes();
-    message(warnings.length ? 'warn' : 'ok',
-      `Načteno z portálu: ${added} nových${updated ? `, ${updated} aktualizováno` : ''}.`, warnings);
+    const { athletes, warnings } = importer(await readSheet(file), race.config);
+    message(warnings.length ? 'warn' : 'ok', `Načteno ${label}: ${mergeAthletes(athletes)}.`, warnings);
   } catch (err) {
     message('err', `Import přihlášek se nepovedl: ${err.message}`);
   }
+}
+
+$('#file-portal').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; importEntries(f, importPortalEntries, 'z portálu'); };
+$('#file-generic').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; importEntries(f, importGenericEntries, 'z tabulky'); };
+$('#btn-template').onclick = () => {
+  const sample = ['Nováková', 'Eva', '', '2011-05-01', 'Ž', 'U15', 'TJ Příklad', '1:15.00'];
+  const csv = '\uFEFF' + [GENERIC_TEMPLATE_HEADER, sample].map((r) => r.join(';')).join('\r\n') + '\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'prihlasky-vzor.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
 };
 
 // ---------- startovka plavání ----------
@@ -298,14 +331,107 @@ $('#tab-plavani').addEventListener('change', (e) => {
   if (st) { race.swimPlan.start[st] = e.target.value.trim(); persist(); }
 });
 
+// ---------- startovka OCR ----------
+
+function renderOcr() {
+  const units = swimUnits(race);
+  if (!units.length) {
+    $('#ocr-plan').innerHTML = '';
+    $('#ocr-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>';
+    return;
+  }
+  const blocks = ocrBlocks(race, units);
+  const maxNo = Math.max(units.length, ...blocks.map((b) => b.no));
+  $('#ocr-plan').innerHTML = `<table class="grid plan"><thead><tr><th>Kategorie</th><th class="num">Počet</th><th>Běží v bloku</th></tr></thead><tbody>${
+    units.map((u) => {
+      const no = blocks.find((b) => b.units.includes(u)).no;
+      const count = race.athletes.filter((a) => a.category === u.category && a.sex === u.sex).length;
+      return `<tr><td>${esc(u.title)}</td><td class="num">${count}</td><td><select data-ocr-block-of="${esc(u.id)}">${
+        Array.from({ length: maxNo }, (_, i) => `<option value="${i + 1}"${i + 1 === no ? ' selected' : ''}>${i + 1}. blok</option>`).join('')
+      }</select></td></tr>`;
+    }).join('')
+  }</tbody></table>
+  <p class="muted">Dvojice jsou vždy ze stejné kategorie a pohlaví. Výchozí je pořadí přihlášení;
+    tlačítkem <em>Rozlosovat</em> nebo šipkami ↑↓ u jmen ho změníte.</p>`;
+
+  $('#ocr-list').innerHTML = blocks.map((b) => {
+    const pairs = ocrPairs(race, b);
+    const title = b.units.map((u) => u.title).join(' + ');
+    let prevUnit = null;
+    const rows = pairs.map((p) => {
+      const sep = prevUnit && prevUnit !== p.unit ? ' class="unit-start"' : '';
+      prevUnit = p.unit;
+      const move = (a) => (a ? ` <span class="no-print move"><button type="button" class="link" data-ocr-move="-1" data-unit="${esc(p.unit.id)}" data-id="${esc(a.id)}" title="Posunout nahoru">↑</button><button type="button" class="link" data-ocr-move="1" data-unit="${esc(p.unit.id)}" data-id="${esc(a.id)}" title="Posunout dolů">↓</button></span>` : '');
+      const cell = (a, lane) => `<td class="num">${lane}</td><td>${a ? esc(athleteName(a)) + move(a) : ''}</td><td>${a ? esc(birthYear(a)) : ''}</td><td>${a ? esc(a.category) : ''}</td><td>${a ? esc(a.clubShort) : ''}</td><td></td><td></td>`;
+      return `<tr${sep}><td class="num" rowspan="2">${p.no}</td>${cell(p.a, 'A')}</tr><tr>${cell(p.b, 'B')}</tr>`;
+    }).join('');
+    return `<div class="print-block">${printHeader(`Startovní listina OCR – ${title}`)}
+      <div class="block-start">Start: <input class="time no-print" data-ocr-start="${b.no}" value="${esc(b.start)}" placeholder="hh:mm"><span class="print-only">${esc(b.start || '______')}</span>
+        <button type="button" class="no-print" data-ocr-draw="${b.no}">Rozlosovat</button></div>
+      <table class="grid ocr"><thead><tr><th class="num">Dvojice</th><th class="num">Dráha</th><th>Příjmení a jméno</th><th>Roč.</th><th>Kat.</th><th>Oddíl</th><th class="num">Čas</th><th class="num">Pen.</th></tr></thead><tbody>${rows}</tbody></table>
+      ${printFooter()}</div>`;
+  }).join('');
+}
+
+$('#tab-ocr').addEventListener('change', (e) => {
+  const g = e.target.dataset.ocrBlockOf;
+  const st = e.target.dataset.ocrStart;
+  if (g) { race.ocrPlan.blockOf[g] = Number(e.target.value); persist(); renderOcr(); }
+  if (st) { race.ocrPlan.start[st] = e.target.value.trim(); persist(); }
+});
+
+$('#tab-ocr').addEventListener('click', (e) => {
+  const mv = e.target.closest('[data-ocr-move]');
+  const dr = e.target.closest('[data-ocr-draw]');
+  if (mv) {
+    const unit = swimUnits(race).find((u) => u.id === mv.dataset.unit);
+    if (unit) moveInOcrOrder(race, unit, mv.dataset.id, Number(mv.dataset.ocrMove));
+  } else if (dr) {
+    const block = ocrBlocks(race).find((b) => b.no === Number(dr.dataset.ocrDraw));
+    if (!block || !confirm('Rozlosovat pořadí dvojic v tomto bloku? Dosavadní pořadí se přepíše.')) return;
+    drawOcrOrder(race, block);
+  } else return;
+  persist();
+  renderOcr();
+});
+
 // ---------- zadávání výsledků ----------
 
 const ENTRY_COLS = {
-  ocr: [['ocr', 'OCR čas', 'time']],
+  ocr: [['ocr', 'OCR čas', 'time'], ['pen:ocr', 'Pen.', 'small']],
   fencing: [['fencingResult', 'Šerm V/D', 'small'], ['fencingPoints', 'Šerm b', 'small']],
   swim: [['swim', 'Plavání čas', 'time'], ['pen:swim', 'Pen.', 'small']],
   laserRun: [['laserRun', 'LR čas', 'time'], ['pen:laserRun', 'Pen.', 'small']],
 };
+
+let entryOrder = 'name';
+
+/** Pořadí a označení startu pro zadávání podle startovky: Map id -> { i, label }. */
+function startOrder(kind) {
+  const map = new Map();
+  let i = 0;
+  if (kind === 'ocr') {
+    for (const b of ocrBlocks(race)) {
+      for (const p of ocrPairs(race, b)) {
+        if (p.a) map.set(p.a.id, { i: i++, label: `${b.no}/${p.no}A` });
+        if (p.b) map.set(p.b.id, { i: i++, label: `${b.no}/${p.no}B` });
+      }
+    }
+  } else if (kind === 'swim') {
+    let heat = 0;
+    for (const b of swimBlocks(race)) {
+      for (const h of blockHeats(race, b)) {
+        heat += 1;
+        for (const { athlete, lane } of h.lanes) map.set(athlete.id, { i: i++, label: `R${heat}/${lane}` });
+      }
+    }
+  } else if (kind === 'laserRun') {
+    for (const run of lrRuns(race)) {
+      for (const r of lrRunStartList(race, run)) map.set(r.id, { i: i++, label: `${run.no}/č.${r.startNo}` });
+    }
+  }
+  return map;
+}
 
 function renderEntry() {
   const groups = groupsWithAthletes();
@@ -322,8 +448,13 @@ function renderEntry() {
   }).join('');
   const group = groups.find((g) => g.id === entryGroupId);
   const discs = groupDisciplines(race, group);
+  const orders = [['name', 'podle jména'], ...[['ocr', 'podle startovky OCR'], ['swim', 'podle rozplaveb'], ['laserRun', 'podle startu laser-runu']].filter(([d]) => discs.includes(d))];
+  if (!orders.some(([k]) => k === entryOrder)) entryOrder = 'name';
+  $('#entry-order').innerHTML = `Řadit: ${orders.map(([k, l]) => `<button type="button" class="link${k === entryOrder ? ' active' : ''}" data-order="${k}">${l}</button>`).join(' · ')}`;
+  const so = entryOrder === 'name' ? null : startOrder(entryOrder);
   const rows = race.athletes.filter((a) => groupOf(race, a)?.id === group.id).sort(byName);
-  const head = `<tr><th>Příjmení a jméno</th><th>Kat.</th><th>Oddíl</th>${discs.map((d) =>
+  if (so) rows.sort((a, b) => (so.get(a.id)?.i ?? 1e9) - (so.get(b.id)?.i ?? 1e9));
+  const head = `<tr>${so ? '<th>Start</th>' : ''}<th>Příjmení a jméno</th><th>Kat.</th><th>Oddíl</th>${discs.map((d) =>
     ENTRY_COLS[d].map(([, l]) => `<th class="num">${l}</th>`).join('') + (d === 'fencing' ? '' : `<th class="num">${DISCIPLINES[d]} b</th>`)).join('')
   }<th class="num">Celkem</th><th class="num">Poř.</th><th class="num">Handicap</th></tr>`;
   const body = rows.map((a) => {
@@ -334,7 +465,7 @@ function renderEntry() {
       if (key.startsWith('pen:')) return r.penalties?.[key.slice(4)] ?? '';
       return r[key] ?? '';
     };
-    return `<tr data-id="${esc(a.id)}"><td>${esc(athleteName(a))}</td><td>${esc(a.category)}</td><td>${esc(a.clubShort)}</td>${
+    return `<tr data-id="${esc(a.id)}">${so ? `<td class="muted">${esc(so.get(a.id)?.label ?? '')}</td>` : ''}<td>${esc(athleteName(a))}</td><td>${esc(a.category)}</td><td>${esc(a.clubShort)}</td>${
       discs.map((d) => ENTRY_COLS[d].map(([key, , cls]) =>
         `<td><input class="${cls}" data-key="${key}" value="${esc(val(key))}"></td>`).join('') + (d === 'fencing' ? '' : `<td class="num" data-f="pts-${d}"></td>`)).join('')
     }<td class="num total" data-f="total"></td><td class="num" data-f="place"></td><td class="num" data-f="hc"></td></tr>`;
@@ -359,6 +490,11 @@ function refreshEntryNumbers() {
     tr.classList.toggle('tie', r.tie);
   }
 }
+
+$('#entry-order').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-order]');
+  if (b) { entryOrder = b.dataset.order; renderEntry(); }
+});
 
 $('#entry-group').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-group]');
@@ -421,18 +557,42 @@ $('#file-cardsys').onchange = async (e) => {
 // ---------- startovka laser-runu ----------
 
 function renderLaserRun() {
-  const groups = groupsWithAthletes();
-  if (!groups.length) { $('#lr-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>'; return; }
-  $('#lr-list').innerHTML = groups.map((g) => {
-    const list = laserRunStartList(race, g);
-    const cat = categoryOf(race, g.categories[0]);
-    return `<div class="print-block">${printHeader(`Startovní listina laser-run – ${g.title}${cat?.lrDistance ? ` (${cat.lrDistance})` : ''}`)}
-      <table class="grid"><thead><tr><th class="num">Č.</th><th>Příjmení a jméno</th><th>Kat.</th><th>Oddíl</th><th class="num">Body před LR</th><th class="num">Start</th></tr></thead><tbody>${
-        list.map((r, i) => `<tr><td class="num">${i + 1}</td><td>${esc(athleteName(r.athlete))}</td><td>${esc(r.athlete.category)}</td><td>${esc(r.athlete.clubShort)}</td><td class="num">${r.pointsBeforeLR}</td><td class="num">+${formatSeconds(r.handicap)}</td></tr>`).join('')
+  const runs = lrRuns(race);
+  if (!runs.length) { $('#lr-plan').innerHTML = ''; $('#lr-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>'; return; }
+  const groups = runs.flatMap((r) => r.groups);
+  const maxNo = Math.max(groups.length, ...runs.map((r) => r.no));
+  $('#lr-plan').innerHTML = `<table class="grid plan"><thead><tr><th>Skupina</th><th>Trať</th><th>Běží v rozběhu</th></tr></thead><tbody>${
+    groups.map((g) => {
+      const no = runs.find((r) => r.groups.includes(g)).no;
+      return `<tr><td>${esc(g.title)}</td><td>${esc(categoryOf(race, g.categories[0])?.lrDistance ?? '')}</td><td><select data-run-of="${esc(g.id)}">${
+        Array.from({ length: maxNo }, (_, i) => `<option value="${i + 1}"${i + 1 === no ? ' selected' : ''}>${i + 1}. rozběh</option>`).join('')
+      }</select></td></tr>`;
+    }).join('')
+  }</tbody></table>
+  <p class="muted">Skupiny ve stejném rozběhu startují společně (MIX), handicap se ale počítá v každé skupině zvlášť
+    od jejího vedoucího. Ztráta 1 bodu = ${race.config.handicap.secondsPerPoint} s, nejvýše ${race.config.handicap.maxHandicap} s.</p>`;
+
+  $('#lr-list').innerHTML = runs.map((run) => {
+    const list = lrRunStartList(race, run);
+    const mixed = run.groups.length > 1;
+    const dist = [...new Set(run.groups.map((g) => categoryOf(race, g.categories[0])?.lrDistance).filter(Boolean))].join(', ');
+    const title = `${run.no}. rozběh – ${run.groups.map((g) => g.title).join(' + ')}${dist ? ` (${dist})` : ''}`;
+    return `<div class="print-block">${printHeader(`Startovní listina laser-run – ${title}`)}
+      <div class="block-start">Start rozběhu: <input class="time no-print" data-run-start="${run.no}" value="${esc(run.start)}" placeholder="hh:mm"><span class="print-only">${esc(run.start || '______')}</span></div>
+      <table class="grid"><thead><tr><th class="num">St. č.</th><th>Příjmení a jméno</th><th>Kat.</th>${mixed ? '<th>Skupina</th>' : ''}<th>Oddíl</th><th class="num">Body před LR</th><th class="num">Handicap</th><th class="num">Čas startu</th></tr></thead><tbody>${
+        list.map((r) => `<tr><td class="num">${r.startNo}</td><td>${esc(athleteName(r.athlete))}</td><td>${esc(r.athlete.category)}</td>${mixed ? `<td>${esc(r.group.title)}</td>` : ''}<td>${esc(r.athlete.clubShort)}</td><td class="num">${r.pointsBeforeLR}</td><td class="num">+${formatSeconds(r.handicap)}</td><td class="num">${esc(r.clock)}</td></tr>`).join('')
       }</tbody></table>
-      <p class="muted">Ztráta 1 bodu = 1 s, nejvýše ${race.config.handicap.maxHandicap} s.</p>${printFooter()}</div>`;
+      ${printFooter()}</div>`;
   }).join('');
 }
+
+$('#tab-laserrun').addEventListener('change', (e) => {
+  const g = e.target.dataset.runOf;
+  const st = e.target.dataset.runStart;
+  if (g) race.lrPlan.runOf[g] = Number(e.target.value);
+  if (st) race.lrPlan.start[st] = e.target.value.trim();
+  if (g || st) { persist(); renderLaserRun(); }
+});
 
 // ---------- výsledková listina ----------
 
@@ -467,7 +627,71 @@ function renderResults() {
   }).join('');
 }
 
+// ---------- výsledky disciplín ----------
+
+let disciplineSel = 'ocr';
+
+function renderDisciplines() {
+  const groups = groupsWithAthletes();
+  const used = Object.keys(DISCIPLINES).filter((d) => groups.some((g) => groupDisciplines(race, g).includes(d)));
+  if (!used.length) { $('#disc-switch').innerHTML = ''; $('#disc-list').innerHTML = '<p class="empty">Nejdřív přidejte závodníky.</p>'; return; }
+  if (!used.includes(disciplineSel)) disciplineSel = used[0];
+  $('#disc-switch').innerHTML = used.map((d) => `<button type="button" data-disc="${d}" class="${d === disciplineSel ? 'active' : ''}">${DISCIPLINES[d]}</button>`).join('');
+  const d = disciplineSel;
+  const isLR = d === 'laserRun';
+  $('#disc-list').innerHTML = groups.filter((g) => groupDisciplines(race, g).includes(d)).map((g) => {
+    const rows = disciplineResults(race, g, d);
+    const perfHead = d === 'fencing' ? '<th class="num">V/D</th>' : '<th class="num">Čas</th>';
+    const body = rows.map((r) => {
+      const res = r.result;
+      const perf = d === 'fencing' ? esc(res.fencing?.result ?? '')
+        : esc(statusMark(res[d]) ?? (parseTime(res[d]) === null ? '' : formatTime(parseTime(res[d]))));
+      const pen = res.penalties?.[d] ? `−${res.penalties[d]}` : '';
+      const pts = r.status[d] ?? (r.place === null ? '' : r.total);
+      return `<tr class="${r.tie ? 'tie' : ''}"><td class="num">${r.place ? `${r.place}.` : ''}</td><td>${esc(athleteName(r.athlete))}</td><td>${esc(birthYear(r.athlete))}</td><td>${esc(r.athlete.category)}</td><td>${esc(r.athlete.clubShort)}</td><td class="num">${perf}</td><td class="num">${pen}</td><td class="num total">${pts}</td>${
+        isLR ? `<td class="num">${r.finish == null ? '' : formatTime(r.finish)}</td><td class="num">${r.groupPlace ? `${r.groupPlace}.` : ''}</td>` : ''}</tr>`;
+    }).join('');
+    return `<div class="print-block">${printHeader(`Výsledky ${DISCIPLINES[d]} – ${g.title}`)}
+      <div class="table-wrap"><table class="grid"><thead><tr><th class="num">Poř.</th><th>Příjmení a jméno</th><th>Roč.</th><th>Kat.</th><th>Oddíl</th>${perfHead}<th class="num">Pen.</th><th class="num">Body</th>${
+        isLR ? '<th class="num">Handicap + čas</th><th class="num">Celkové poř.</th>' : ''}</tr></thead><tbody>${body}</tbody></table></div>
+      ${printFooter()}</div>`;
+  }).join('');
+}
+
+$('#disc-switch').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-disc]');
+  if (b) { disciplineSel = b.dataset.disc; renderDisciplines(); }
+});
+
+// ---------- export ----------
+
+function safeFileName() {
+  return (race.info.name || 'zavod').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').slice(0, 60);
+}
+
+$('#btn-export').onclick = () => {
+  const sheets = exportSheets(race);
+  if (window.XLSX) {
+    const wb = XLSX.utils.book_new();
+    for (const sh of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sh.rows), sh.name.slice(0, 31));
+    XLSX.writeFile(wb, `${safeFileName()}-vysledky.xlsx`);
+    return;
+  }
+  // Bez knihovny Excelu (offline) aspoň CSV, které Excel otevře.
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([sheetsToCsv(sheets)], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${safeFileName()}-vysledky.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  message('warn', 'Knihovna pro Excel není načtená (chybí internet?), výsledky jsou uložené jako CSV.');
+};
+
 // ---------- start ----------
+
+// Offline režim: po první návštěvě se aplikace načte i bez internetu.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* nevadí, jen nebude offline */ });
+}
 
 persist();
 let initialTab = 'zavod';

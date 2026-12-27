@@ -4,18 +4,34 @@ Výsledkový servis závodů v moderním pětiboji (Český pohár mládeže a k
 Cílem je webová aplikace, která běží celá v prohlížeči: bez účtů, bez serveru,
 data zůstávají u pořadatele v souboru závodu.
 
-## Stav
+## Co aplikace umí
 
-První verze aplikace (`index.html`, `app.js`, `styles.css`):
+Záložky v pořadí, jak jde závod:
 
-- **Závod** – název, datum, pořadatel, rozhodčí; uložení a otevření souboru závodu (`.cpm.json`),
-  průběžné ukládání v prohlížeči.
-- **Závodníci** – import přihlášek z portálu, ruční přidání, úpravy a odebrání.
-- **Startovka plavání** – rozplavby podle přihlášeného času, nejrychlejší uprostřed bazénu.
-- **Zadávání výsledků** – po skupinách, body a pořadí se počítají hned; import šermu z CardSysu.
+- **Závod** – název, datum, pořadatel, rozhodčí, počet drah; uložení a otevření souboru závodu
+  (`.cpm.json`), průběžné ukládání v prohlížeči.
+- **Nastavení** – šablona (ČPM nebo klubový závod), kategorie a jejich disciplíny a bodové
+  tabulky, výsledkové skupiny včetně slučování (MIX žen a mužů nebo více kategorií),
+  bodové tabulky, handicap, počet členů družstva, zkratky oddílů.
+- **Závodníci** – import přihlášek z portálu, import z libovolné tabulky (CSV/Excel, vzor ke stažení),
+  ruční přidání, úpravy a odebrání.
+- **Startovka OCR** – dvojice A/B ve stejné kategorii a pohlaví, bloky s časem startu,
+  pořadí podle přihlášení, losem nebo ručně šipkami.
+- **Startovka plavání** – rozplavby podle přihlášeného času, nejrychlejší uprostřed bazénu, bloky s časem startu.
+- **Zadávání výsledků** – po skupinách, v abecedním pořadí nebo v pořadí startovky (OCR, rozplavby,
+  laser-run); body, pořadí a handicap se počítají hned; penalizace; import šermu z CardSysu.
   Enter skočí na stejné pole o řádek níž.
-- **Startovka laser-runu** – handicapové starty.
-- **Výsledková listina** – po skupinách, stejný součet je zvýrazněný, tisk do PDF přes prohlížeč.
+- **Startovka laser-runu** – rozběhy (skupiny se stejnou tratí startují společně), handicap
+  v každé skupině zvlášť, startovní čísla a skutečné časy startu.
+- **Výsledky disciplín** – pořadí v OCR, šermu, plavání a laser-runu (u LR i čas doběhu).
+- **Výsledková listina** – po skupinách, stejný součet je zvýrazněný, export do Excelu.
+- **Družstva** – sestavení ručně nebo návrhem podle oddílů, výsledková listina družstev.
+
+Všechny startovky a výsledky se tisknou přes tlačítko Tisk (v prohlížeči lze uložit jako PDF),
+každý blok, rozběh nebo skupina na samostatnou stránku.
+
+Aplikace funguje i bez internetu: knihovna pro Excel je přiložená (`vendor/`) a po první
+návštěvě si prohlížeč uloží kopii aplikace (`sw.js`).
 
 ## Spuštění
 
@@ -44,6 +60,11 @@ aby uživatelé hned dostali novou verzi.
 - `src/importers.js` – import přihlášek z exportu portal.pentathlon.cz a výsledků
   šermu z exportu CardSys (párování podle jména bez diakritiky).
 - `src/time.js` – čtení a formátování časů (interně celé setiny).
+- `src/race.js` – model závodu: skupiny, rozplavby, dvojice OCR, rozběhy laser-runu, výsledky.
+- `src/templates.js` – šablony nastavení (ČPM, klubový závod).
+- `src/teams.js` – soutěž družstev.
+- `src/export.js` – export do Excelu / CSV.
+- `src/settings-ui.js`, `src/teams-ui.js` – záložky Nastavení a Družstva.
 
 ## Bodová pravidla (ČPM 2026)
 

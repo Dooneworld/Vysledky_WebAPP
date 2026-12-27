@@ -4,23 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Výsledky ČPM</title>
-  <link rel="stylesheet" href="styles.css?v=4">
-  <!-- SheetJS pro čtení souborů Excel (přihlášky, CardSys) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="styles.css?v=6">
+  <!-- SheetJS 0.18.5 pro čtení a zápis souborů Excel (přihlášky, CardSys, export), přiložený
+       v aplikaci, aby fungoval i bez internetu (licence Apache 2.0, vendor/xlsx-LICENSE) -->
+  <script src="vendor/xlsx.full.min.js"></script>
   <!-- Verze souborů: při každé změně aplikace zvyšte číslo v=, aby prohlížeče
        nenačítaly starou verzi z mezipaměti (GitHub Pages ji drží až 10 minut). -->
   <script type="importmap">
   {
     "imports": {
-      "./src/race.js": "./src/race.js?v=4",
-      "./src/scoring.js": "./src/scoring.js?v=4",
-      "./src/importers.js": "./src/importers.js?v=4",
-      "./src/time.js": "./src/time.js?v=4",
-      "./src/config-cpm.js": "./src/config-cpm.js?v=4"
+      "./src/race.js": "./src/race.js?v=6",
+      "./src/scoring.js": "./src/scoring.js?v=6",
+      "./src/importers.js": "./src/importers.js?v=6",
+      "./src/time.js": "./src/time.js?v=6",
+      "./src/config-cpm.js": "./src/config-cpm.js?v=6",
+      "./src/templates.js": "./src/templates.js?v=6",
+      "./src/settings-ui.js": "./src/settings-ui.js?v=6",
+      "./src/teams.js": "./src/teams.js?v=6",
+      "./src/teams-ui.js": "./src/teams-ui.js?v=6",
+      "./src/export.js": "./src/export.js?v=6"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=6"></script>
 </head>
 <body>
   <header class="topbar no-print">
@@ -37,11 +43,15 @@
 
   <nav class="tabs no-print" id="tabs">
     <button data-tab="zavod" class="active">Závod</button>
+    <button data-tab="nastaveni">Nastavení</button>
     <button data-tab="zavodnici">Závodníci</button>
+    <button data-tab="ocr">Startovka OCR</button>
     <button data-tab="plavani">Startovka plavání</button>
     <button data-tab="vysledky">Zadávání výsledků</button>
     <button data-tab="laserrun">Startovka laser-runu</button>
+    <button data-tab="discipliny">Výsledky disciplín</button>
     <button data-tab="listina">Výsledková listina</button>
+    <button data-tab="druzstva">Družstva</button>
   </nav>
 
   <div id="messages" class="no-print" aria-live="polite"></div>
@@ -64,16 +74,31 @@
         na jiný počítač použijte <em>Uložit soubor závodu</em>.</p>
     </section>
 
+    <!-- Nastavení závodu -->
+    <section id="tab-nastaveni" class="tab"></section>
+
     <!-- Závodníci -->
     <section id="tab-zavodnici" class="tab">
       <div class="section-head">
         <h2>Závodníci <span id="athlete-count" class="muted"></span></h2>
         <div class="actions no-print">
           <label class="button">Import přihlášek z portálu (xls)<input id="file-portal" type="file" accept=".xls,.xlsx" hidden></label>
+          <label class="button" title="CSV nebo Excel se sloupci Příjmení, Jméno, Pohlaví, Kategorie, Oddíl…">Import z tabulky (CSV/Excel)<input id="file-generic" type="file" accept=".csv,.txt,.xls,.xlsx" hidden></label>
+          <button id="btn-template" type="button" class="link">Vzor tabulky</button>
           <button id="btn-add-athlete" type="button">Přidat závodníka</button>
         </div>
       </div>
       <div class="table-wrap"><table id="athletes" class="grid"></table></div>
+    </section>
+
+    <!-- Startovka OCR -->
+    <section id="tab-ocr" class="tab">
+      <div class="section-head no-print">
+        <h2>Startovka OCR</h2>
+        <div class="actions"><button type="button" data-print>Tisk</button></div>
+      </div>
+      <div id="ocr-plan" class="no-print"></div>
+      <div id="ocr-list"></div>
     </section>
 
     <!-- Startovka plavání -->
@@ -95,6 +120,7 @@
         </div>
       </div>
       <div id="entry-group" class="group-switch" role="tablist" aria-label="Skupina"></div>
+      <div id="entry-order" class="entry-order"></div>
       <p class="muted">Časy pište jako 1:04.99 nebo 64.99, laser-run jako 13:34.51. Místo času lze zadat DNS, DNF nebo DSQ.</p>
       <div class="table-wrap"><table id="entry" class="grid entry"></table></div>
     </section>
@@ -105,16 +131,36 @@
         <h2>Startovka laser-runu (handicap)</h2>
         <div class="actions"><button type="button" data-print>Tisk</button></div>
       </div>
+      <div id="lr-plan" class="no-print"></div>
       <div id="lr-list"></div>
+    </section>
+
+    <!-- Výsledky jednotlivých disciplín -->
+    <section id="tab-discipliny" class="tab">
+      <div class="section-head no-print">
+        <h2>Výsledky disciplín</h2>
+        <div class="actions"><button type="button" data-print>Tisk</button></div>
+      </div>
+      <div id="disc-switch" class="group-switch no-print"></div>
+      <div id="disc-list"></div>
     </section>
 
     <!-- Výsledková listina -->
     <section id="tab-listina" class="tab">
       <div class="section-head no-print">
         <h2>Výsledková listina</h2>
-        <div class="actions"><button type="button" data-print>Tisk</button></div>
+        <div class="actions"><button id="btn-export" type="button">Export do Excelu</button><button type="button" data-print>Tisk</button></div>
       </div>
       <div id="results-list"></div>
+    </section>
+    <!-- Družstva -->
+    <section id="tab-druzstva" class="tab">
+      <div class="section-head no-print">
+        <h2>Soutěž družstev</h2>
+        <div class="actions"><button type="button" data-print>Tisk</button></div>
+      </div>
+      <div id="teams-edit" class="no-print"></div>
+      <div id="teams-list"></div>
     </section>
   </main>
 </body>

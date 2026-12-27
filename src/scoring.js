@@ -64,7 +64,7 @@ export function scoreAthlete(result, rules, disciplines) {
         out.status[d] = mark;
       } else {
         const h = parseTime(raw);
-        pts = h === null ? 0 : timeToPoints(h, rules[d]);
+        pts = h === null || !rules[d] ? 0 : timeToPoints(h, rules[d]);
       }
     }
     // Penalizace se odečítá od bodů disciplíny, stejně jako v Excelu.
